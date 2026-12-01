@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { z } from "zod"
-import type { LLMProvider, LLMResponse } from "../providers/llm/llm.js"
+import type { LLMProvider, LLMResponse, LLMUsageObservation } from "../providers/llm/llm.js"
 import { normalizeJsonSchemaNulls, toLLMJsonSchema } from "./json-schema.js"
 import { parseJsonObject } from "./json.js"
 
@@ -52,6 +52,10 @@ export interface RetryOptions {
   backoffFactor?: number
 }
 
+export interface StructuredAgentOptions {
+  onUsage?: (observation: LLMUsageObservation) => void | Promise<void>
+}
+
 /** Loads the system prompt for a pipeline stage. */
 export type SystemPromptLoader = (stage: string) => Promise<string>
 
@@ -71,6 +75,7 @@ export class StructuredAgent {
   constructor(
     protected readonly provider: LLMProvider,
     protected readonly loadSystem: SystemPromptLoader,
+    private readonly options: StructuredAgentOptions = {},
   ) {}
 
   async run<S extends z.ZodType>(
@@ -106,6 +111,18 @@ export class StructuredAgent {
       } catch (error) {
         throw new StructuredError(stage, error)
       }
+
+      await this.options.onUsage?.({
+        stage,
+        ...(response.usage ? { usage: response.usage } : {}),
+        ...(response.maxOutputTokens !== undefined
+          ? { maxOutputTokens: response.maxOutputTokens }
+          : {}),
+        ...(response.finishReason ? { finishReason: response.finishReason } : {}),
+        ...(response.providerFinishReason
+          ? { providerFinishReason: response.providerFinishReason }
+          : {}),
+      })
 
       if (response.finishReason === "refusal" || response.refusal) {
         throw new StructuredRefusalError(stage, response.refusal)

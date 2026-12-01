@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import type { RunHistoryPage } from "../application/project-runs.js"
+import { LLMUsage } from "./llm-usage.js"
 
 type Props = { load: (cursor?: string) => Promise<RunHistoryPage> }
 const stages: Record<string, string> = {
@@ -164,6 +165,7 @@ export function RunHistoryPanel({ load }: Props) {
                     entry; current authority is checked separately.
                   </p>
                 )}
+                <LLMUsage rows={run.llmUsage ?? []} />
                 {run.checkpoint && (
                   <details>
                     <summary>Recorded checkpoint identity</summary>

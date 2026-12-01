@@ -22,7 +22,7 @@ import { PRODUCTION_WRITE_KEYS, EPISTEMIC_PREP_WRITE_KEYS } from "./production/w
 import { TraceService } from "./trace.js"
 import { verifyContextIntegrity } from "./production/signature.js"
 import { buildTraceabilityReport } from "./traceability.js"
-import type { LLMProvider } from "../providers/llm/llm.js"
+import type { LLMProvider, LLMUsageObservation } from "../providers/llm/llm.js"
 import { MockSearchProvider } from "../providers/search/mock-search-provider.js"
 import type { SearchProvider } from "../providers/search/search-provider.js"
 import type { ContentProvider } from "../providers/content/content-provider.js"
@@ -44,6 +44,8 @@ import type {
 export interface DocumentaryOptions {
   /** Awaited observation hook; does not authorize or replace stage execution. */
   onStageStart?: (stage: string) => Promise<void>
+  /** Receives provider-reported token usage as each structured request completes. */
+  onLLMUsage?: (observation: LLMUsageObservation) => void | Promise<void>
   provider: LLMProvider
   memoryDir: string
   question: string
@@ -137,7 +139,9 @@ export async function runDocumentaryPipeline(
   const memory = new JsonMemoryStore(options.memoryDir)
   await assertNoPendingProductionRevision(memory)
   const approvals = options.approvals ?? new AutoApprover()
-  const agent = new StructuredAgent(options.provider, readPromptFile)
+  const agent = new StructuredAgent(options.provider, readPromptFile, {
+    onUsage: options.onLLMUsage,
+  })
   const search = options.search ?? new MockSearchProvider()
   const project = options.project ?? basename(options.memoryDir)
   // v0.7: one pinned reference date for the whole run, shared by intelligence

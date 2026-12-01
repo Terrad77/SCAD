@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process"
 import {
   normalizeLLMFinishReason,
+  normalizeLLMTokenUsage,
   type LLMProvider,
   type LLMRequest,
   type LLMResponse,
@@ -14,7 +15,12 @@ export interface OpenCodeOptions {
 
 type OpenCodeEvent = {
   type?: string
-  part?: { type?: string; text?: string; reason?: string }
+  part?: {
+    type?: string
+    text?: string
+    reason?: string
+    tokens?: { input?: number; output?: number }
+  }
 }
 
 /** Invokes an already-authenticated OpenCode CLI (opencode run --format json). */
@@ -76,15 +82,37 @@ export class OpenCodeProvider implements LLMProvider {
           reject(new Error(`OpenCode returned no text event: ${stdout || stderr}`))
           return
         }
-        const providerFinishReason = events.filter((event) => event.type === "step_finish").at(-1)
-          ?.part?.reason
+        const finishEvents = events.filter((event) => event.type === "step_finish")
+        const providerFinishReason = finishEvents.at(-1)?.part?.reason
         // OpenCode's `tool-calls` marks an intermediate agent step, not the
         // end of the full run; only report terminal reasons we can classify.
         const finishReason =
           providerFinishReason === "tool-calls"
             ? undefined
             : normalizeLLMFinishReason(providerFinishReason)
-        resolve({ text, finishReason, providerFinishReason })
+        let inputTokens = 0
+        let outputTokens = 0
+        let hasReportedTokens = false
+        for (const event of finishEvents) {
+          const tokens = event.part?.tokens
+          if (typeof tokens?.input === "number") {
+            inputTokens += tokens.input
+            hasReportedTokens = true
+          }
+          if (typeof tokens?.output === "number") {
+            outputTokens += tokens.output
+            hasReportedTokens = true
+          }
+        }
+        const reportedUsage = hasReportedTokens
+          ? normalizeLLMTokenUsage(inputTokens, outputTokens)
+          : undefined
+        resolve({
+          text,
+          finishReason,
+          providerFinishReason,
+          ...(reportedUsage ? { usage: reportedUsage } : {}),
+        })
       })
     })
   }

@@ -12,6 +12,7 @@ import { lstat, mkdir, readFile, readdir, realpath, writeFile } from "node:fs/pr
 import { join, resolve } from "node:path"
 import { z } from "zod"
 import { runDocumentaryPipeline, type DocumentaryOptions } from "../core/documentary.js"
+import type { LLMUsageObservation } from "../providers/llm/llm.js"
 import {
   StructuredError,
   StructuredInvalidOutputError,
@@ -58,9 +59,25 @@ const Run = z
     startedAt: z.string(),
     updatedAt: z.string(),
     events: z.array(z.object({ at: z.string(), message: z.string() })).max(100),
+    llmUsage: z
+      .array(
+        z.object({
+          stage: z.string().min(1).max(100),
+          calls: z.number().int().nonnegative(),
+          reportedCalls: z.number().int().nonnegative(),
+          inputTokens: z.number().int().nonnegative().optional(),
+          outputTokens: z.number().int().nonnegative().optional(),
+          outputTokenLimit: z.number().int().positive().optional(),
+          peakOutputTokens: z.number().int().nonnegative().optional(),
+          truncatedCalls: z.number().int().nonnegative(),
+        }),
+      )
+      .max(32)
+      .optional(),
   })
   .strict()
 export type ProjectRun = z.infer<typeof Run>
+export type ProjectRunLLMUsage = NonNullable<ProjectRun["llmUsage"]>[number]
 export type RunView = { run: ProjectRun | null; owned: boolean; provider: string }
 export type RunHistoryEntry = Omit<ProjectRun, "owner" | "expectedVersion"> & {
   latest: boolean
@@ -75,7 +92,7 @@ export type RunHistoryPage = {
 export type RunExecutor = (
   options: Pick<
     DocumentaryOptions,
-    "memoryDir" | "project" | "title" | "question" | "approvals" | "onStageStart"
+    "memoryDir" | "project" | "title" | "question" | "approvals" | "onStageStart" | "onLLMUsage"
   >,
 ) => Promise<void>
 class CheckpointPending extends Error {}
@@ -395,6 +412,32 @@ export class ProjectRuns {
         run.events = run.events.slice(-100)
         await atomic(join(folder, run.id + ".json"), run)
       }
+      const saveUsage = async (observation: LLMUsageObservation) => {
+        if (!run.llmUsage) run.llmUsage = []
+        let usage = run.llmUsage.find((item) => item.stage === observation.stage)
+        if (!usage) {
+          usage = { stage: observation.stage, calls: 0, reportedCalls: 0, truncatedCalls: 0 }
+          run.llmUsage.push(usage)
+        }
+        usage.calls += 1
+        if (observation.usage) {
+          usage.reportedCalls += 1
+          if (observation.usage.inputTokens !== undefined)
+            usage.inputTokens = (usage.inputTokens ?? 0) + observation.usage.inputTokens
+          if (observation.usage.outputTokens !== undefined) {
+            usage.outputTokens = (usage.outputTokens ?? 0) + observation.usage.outputTokens
+            usage.peakOutputTokens = Math.max(
+              usage.peakOutputTokens ?? 0,
+              observation.usage.outputTokens,
+            )
+          }
+        }
+        if (observation.maxOutputTokens !== undefined)
+          usage.outputTokenLimit = observation.maxOutputTokens
+        if (observation.finishReason === "length") usage.truncatedCalls += 1
+        run.updatedAt = new Date().toISOString()
+        await atomic(join(folder, run.id + ".json"), run)
+      }
       await atomic(join(folder, run.id + ".json"), run)
       await atomic(join(folder, "latest.json"), run.id)
       this.active.add(run.id)
@@ -409,6 +452,7 @@ export class ProjectRuns {
             run.stage = stage
             await save("Generating " + stage)
           },
+          onLLMUsage: saveUsage,
           approvals: {
             review: async (stage, artifact, proposal) => {
               if (

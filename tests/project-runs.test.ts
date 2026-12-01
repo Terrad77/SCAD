@@ -110,6 +110,37 @@ describe("browser pipeline jobs", () => {
     expect((await jobs.status("demo")).run?.state).toBe("COMPLETED")
     await withProjectWrite(root, "demo", "cli", async () => {})
   })
+  it("persists token totals by stage and keeps per-call limits distinct", async () => {
+    const jobs = new ProjectRuns(root, async (options) => {
+      await options.onLLMUsage?.({
+        stage: "narrative",
+        usage: { inputTokens: 120, outputTokens: 80 },
+        maxOutputTokens: 512,
+        finishReason: "stop",
+      })
+      await options.onLLMUsage?.({
+        stage: "narrative",
+        usage: { inputTokens: 140, outputTokens: 200 },
+        maxOutputTokens: 512,
+        finishReason: "length",
+      })
+    })
+    await jobs.start("demo", await input())
+    await vi.waitFor(async () => expect((await jobs.status("demo")).run?.state).toBe("COMPLETED"))
+    expect((await jobs.status("demo")).run?.llmUsage).toEqual([
+      {
+        stage: "narrative",
+        calls: 2,
+        reportedCalls: 2,
+        inputTokens: 260,
+        outputTokens: 280,
+        outputTokenLimit: 512,
+        peakOutputTokens: 200,
+        truncatedCalls: 1,
+      },
+    ])
+    await jobs.close()
+  })
   it("retains old receipts after another run and rejects identity conflicts", async () => {
     const execute = vi.fn(async () => {})
     const jobs = new ProjectRuns(root, execute)

@@ -1,5 +1,6 @@
 import {
   normalizeLLMFinishReason,
+  normalizeLLMTokenUsage,
   type LLMProvider,
   type LLMRequest,
   type LLMResponse,
@@ -20,6 +21,12 @@ interface AnthropicMessagesPayload {
   content?: Array<{ type?: string; text?: string }>
   stop_reason?: string | null
   stop_details?: { reason?: string }
+  usage?: {
+    input_tokens?: number
+    output_tokens?: number
+    cache_creation_input_tokens?: number
+    cache_read_input_tokens?: number
+  }
 }
 
 /** Default Anthropic API version used for /v1/messages. */
@@ -84,12 +91,22 @@ export class AnthropicProvider implements LLMProvider {
     if (text.length === 0 && !providerFinishReason) {
       throw new Error("Anthropic returned no text content")
     }
+    const usage = normalizeLLMTokenUsage(
+      sumTokenCounts(
+        messages.usage?.input_tokens,
+        messages.usage?.cache_creation_input_tokens,
+        messages.usage?.cache_read_input_tokens,
+      ),
+      messages.usage?.output_tokens,
+    )
     return {
       text,
       jsonSchemaApplied,
       finishReason: normalizeLLMFinishReason(providerFinishReason),
       providerFinishReason,
       refusal,
+      ...(usage ? { usage } : {}),
+      maxOutputTokens: request.maxOutputTokens ?? this.options.maxTokens ?? 4096,
     }
   }
 
@@ -112,6 +129,14 @@ export class AnthropicProvider implements LLMProvider {
       },
     )
   }
+}
+
+function sumTokenCounts(...values: Array<number | undefined>): number | undefined {
+  const reported = values.filter(
+    (value): value is number =>
+      typeof value === "number" && Number.isSafeInteger(value) && value >= 0,
+  )
+  return reported.length ? reported.reduce((sum, value) => sum + value, 0) : undefined
 }
 
 function bodyFor(

@@ -1,5 +1,6 @@
 import {
   normalizeLLMFinishReason,
+  normalizeLLMTokenUsage,
   type LLMProvider,
   type LLMRequest,
   type LLMResponse,
@@ -20,6 +21,7 @@ interface OpenAICompletionPayload {
     finish_reason?: string | null
     message?: { content?: string | null; refusal?: string | null }
   }>
+  usage?: { prompt_tokens?: number; completion_tokens?: number }
 }
 
 /**
@@ -99,12 +101,20 @@ export class OpenAIProvider implements LLMProvider {
     if (content.length === 0 && !refusal && !providerFinishReason) {
       throw new Error("OpenAI returned no text content")
     }
+    const usage = normalizeLLMTokenUsage(
+      completion.usage?.prompt_tokens,
+      completion.usage?.completion_tokens,
+    )
     return {
       text: content,
       jsonSchemaApplied,
       finishReason: refusal ? "refusal" : normalizeLLMFinishReason(providerFinishReason),
       providerFinishReason,
       refusal,
+      ...(usage ? { usage } : {}),
+      ...(request.maxOutputTokens !== undefined
+        ? { maxOutputTokens: request.maxOutputTokens }
+        : {}),
     }
   }
 

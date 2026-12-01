@@ -32,7 +32,7 @@ class StageOutputBudgetProvider implements LLMProvider {
     this.capabilities = provider.capabilities
   }
 
-  generate(request: LLMRequest): Promise<LLMResponse> {
+  async generate(request: LLMRequest): Promise<LLMResponse> {
     const stage = request.meta?.stage
     const configuredBudget =
       stage && Object.hasOwn(this.budgets, stage) ? this.budgets[stage] : undefined
@@ -40,7 +40,8 @@ class StageOutputBudgetProvider implements LLMProvider {
     if (maxOutputTokens === undefined || !this.provider.capabilities?.maxOutputTokens) {
       return this.provider.generate(request)
     }
-    return this.provider.generate({ ...request, maxOutputTokens })
+    const response = await this.provider.generate({ ...request, maxOutputTokens })
+    return { ...response, maxOutputTokens: response.maxOutputTokens ?? maxOutputTokens }
   }
 }
 

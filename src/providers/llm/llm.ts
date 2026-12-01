@@ -16,6 +16,10 @@ export interface LLMRequest {
 
 export interface LLMResponse {
   text: string
+  /** Provider-reported usage for this generation request, when available. */
+  usage?: LLMTokenUsage
+  /** Effective per-request output token ceiling, when known. */
+  maxOutputTokens?: number
   /** True only when the provider accepted and applied the supplied JSON Schema. */
   jsonSchemaApplied?: boolean
   /** Normalized reason generation stopped. Providers may omit this when unavailable. */
@@ -24,6 +28,19 @@ export interface LLMResponse {
   providerFinishReason?: string
   /** Refusal explanation, when the provider supplies one. */
   refusal?: string
+}
+
+export interface LLMTokenUsage {
+  inputTokens?: number
+  outputTokens?: number
+}
+
+export interface LLMUsageObservation {
+  stage: string
+  usage?: LLMTokenUsage
+  maxOutputTokens?: number
+  finishReason?: LLMFinishReason
+  providerFinishReason?: string
 }
 
 export type LLMFinishReason = "stop" | "length" | "refusal" | "other"
@@ -36,6 +53,20 @@ export function normalizeLLMFinishReason(reason: unknown): LLMFinishReason | und
   }
   if (reason === "refusal") return "refusal"
   return "other"
+}
+
+export function normalizeLLMTokenUsage(input: unknown, output: unknown): LLMTokenUsage | undefined {
+  const inputTokens = isTokenCount(input) ? input : undefined
+  const outputTokens = isTokenCount(output) ? output : undefined
+  if (inputTokens === undefined && outputTokens === undefined) return undefined
+  return {
+    ...(inputTokens !== undefined ? { inputTokens } : {}),
+    ...(outputTokens !== undefined ? { outputTokens } : {}),
+  }
+}
+
+function isTokenCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 }
 
 export interface LLMJsonSchema {

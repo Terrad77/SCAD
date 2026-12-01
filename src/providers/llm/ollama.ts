@@ -1,5 +1,6 @@
 import {
   normalizeLLMFinishReason,
+  normalizeLLMTokenUsage,
   type LLMProvider,
   type LLMRequest,
   type LLMResponse,
@@ -38,14 +39,24 @@ export class OllamaProvider implements LLMProvider {
     if (!response.ok) {
       throw new Error(`Ollama request failed (${response.status}): ${await response.text()}`)
     }
-    const payload = (await response.json()) as { response?: string; done_reason?: string }
+    const payload = (await response.json()) as {
+      response?: string
+      done_reason?: string
+      prompt_eval_count?: number
+      eval_count?: number
+    }
     if (typeof payload.response !== "string") {
       throw new Error("Ollama returned no text response")
     }
+    const usage = normalizeLLMTokenUsage(payload.prompt_eval_count, payload.eval_count)
     return {
       text: payload.response,
       finishReason: normalizeLLMFinishReason(payload.done_reason),
       providerFinishReason: payload.done_reason,
+      ...(usage ? { usage } : {}),
+      ...(request.maxOutputTokens !== undefined
+        ? { maxOutputTokens: request.maxOutputTokens }
+        : {}),
     }
   }
 }

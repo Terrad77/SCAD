@@ -59,6 +59,26 @@ describe("StructuredAgent", () => {
     expect(generate).toHaveBeenCalledTimes(2)
   })
 
+  it("reports provider usage and the effective output limit for each attempt", async () => {
+    const onUsage = vi.fn()
+    const generate = vi.fn<LLMProvider["generate"]>().mockResolvedValue({
+      text: '{"ok":true}',
+      usage: { inputTokens: 14, outputTokens: 7 },
+      maxOutputTokens: 128,
+      finishReason: "stop",
+      providerFinishReason: "end_turn",
+    })
+    const agent = new StructuredAgent({ generate }, loadSystem, { onUsage })
+    await agent.run("sample", z.object({ ok: z.boolean() }), {}, { maxRetries: 0 })
+    expect(onUsage).toHaveBeenCalledWith({
+      stage: "sample",
+      usage: { inputTokens: 14, outputTokens: 7 },
+      maxOutputTokens: 128,
+      finishReason: "stop",
+      providerFinishReason: "end_turn",
+    })
+  })
+
   it("surfaces refusals without retrying", async () => {
     const generate = vi.fn<LLMProvider["generate"]>().mockResolvedValue({
       text: "I cannot help with that request.",

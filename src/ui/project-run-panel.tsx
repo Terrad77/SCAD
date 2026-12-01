@@ -3,6 +3,7 @@ import type { CheckpointReview, ReviewRequest } from "../application/project-rev
 import { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import type { ProjectRun, RunView, ResumeRequest } from "../application/project-runs.js"
+import { LLMUsage } from "./llm-usage.js"
 type Props = {
   version: string
   canStart: boolean
@@ -193,6 +194,7 @@ export function ProjectRunPanel(props: Props) {
           changed={() => setRetry((value) => value + 1)}
         />
       )}
+      {run && <LLMUsage rows={run.llmUsage ?? []} />}
       {run && (
         <details>
           <summary>Run log ({run.events.length} events)</summary>
