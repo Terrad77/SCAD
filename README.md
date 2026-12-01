@@ -200,6 +200,9 @@ their existing JSON response behavior.
 Set `SCAD_LLM_OUTPUT_TOKEN_BUDGETS` to a JSON object mapping structured-output stage
 names to positive token limits, for example `{"research-plan":2048,"narrative":8192}`.
 OpenCode uses its model configuration for output limits and does not consume this setting.
+Browser run records show provider-reported input/output token totals by stage, the peak
+output tokens per call against its limit, and calls reported as truncated. Providers may
+omit usage, so the UI marks missing measurements instead of treating them as zero.
 
 ### Providers & caching
 
@@ -309,36 +312,31 @@ claims → contradictions → gaps → follow-up research → updated claims`, t
 `ResearchBundle` to hypotheses and fact-check. Because the whole chain degrades to
 deterministic fallbacks, the loop runs identically offline and online.
 
-## Roadmap
+## Roadmap and delivery status
 
-- **v0.1 — Core pipeline prototype (done).** The 7-stage pipeline with mock providers,
-  resumable stages, human-approval checkpoints, and full traceability; first documentary
-  concept generated offline.
-- **v0.2 — Evidence & Research Engine (done).** Research became an engine: plan → search →
-  sources → evidence → claims → contradictions → gaps → follow-up rounds, deterministic
-  fallbacks everywhere, hypotheses verified against the evidence chain, and a working
-  `ResearchBundle`. Ship: traceability report for every shot.
-- **v0.3 — Real research providers (done).** Brave Search binding, OpenAI + Anthropic LLM
-  bindings, content-extraction abstraction (`http`/`mock`/`noop`), JSON file caching with
-  TTL, and retry/timeout/backoff transport shared by all real providers. Offline mode
-  (`mock` everywhere) still requires no API keys.
-- **v0.4 — Research Intelligence & Verification (done).** SCAD now evaluates its own
-  research deterministically: evidence quality, source independence, Claim Confidence 2.0,
-  contradiction analysis, research completeness with stopping criteria, explicit
-  uncertainty, and Hypothesis Verification 2.0 — all explainable and offline. New
-  `scad intelligence <project>` command and `intelligence.json` artifact. `UNKNOWN` stays a
-  legal answer everywhere; scores are heuristics for review, never truth claims.
-- **v0.4.1 — Epistemic integrity fixes (done).** A single source can never be declared
-  independent (`independentCount` is now 0 for one-source claims and for `UNKNOWN` pairs).
-  Verification enrichment surfaces the contradiction records over its touched claims
-  instead of comparing misaligned id namespaces. The stopping criteria consume explicit
-  `CONFLICTING_EVIDENCE`/`LOW_QUALITY_EVIDENCE` uncertainty, so research no longer stops
-  while the report itself flags serious uncertainty. Freshness is reproducible via an
-  explicit `referenceDate`/`SCAD_REFERENCE_DATE`, and `followUpRoundsUsed` is tracked —
-  not inferred — while the bogus `maxIterations` mapping was dropped.
-- **v0.5 — Validation & scale (next).** Vector storage behind the `MemoryStore` seam,
-  richer approve/reject/modify UI, more search providers, and staged documentary extraction
-  (longer, source-driven outputs).
+The initial v0.1–v0.4.1 research pipeline milestones are complete. Subsequent delivered
+increments extend the same system:
+
+- **v0.5 — Reasoning and hypothesis evolution (done).** A deterministic decision cycle,
+  immutable hypothesis history, stopping rules and scoped writes.
+- **v0.6–v0.7 — Reasoning-to-production handoff (done).** Signed context and provenance,
+  one-way write boundaries, guarded narrative/visual output, independent SelfCheck audit,
+  and staleness reporting.
+- **v0.8–v0.10 — Governed production changes (done).** Reviewed production revisions,
+  explicit narrative references and coverage, and durable SelfCheck issue decisions.
+- **v0.11–v0.13 — Local workspace and browser runs (done).** Project management, guarded
+  writes, human checkpoints, run history, research review and local exports.
+- **v0.14–v0.14.3 — Publication packages (implemented).** Version-bound local packages,
+  draft protection, crash recovery and read-only comparison. The rendered Chrome pre-flight
+  for v0.14.3 is still open; see `docs/TODO-v0.14.3.md`.
+
+Recent LLM improvements add native structured output where supported, consistent stop and
+refusal handling, configurable per-stage output limits, and provider-reported token usage in
+browser run history. These changes are delivered after the v0.14.3 package increment.
+
+There is no approved v0.15 scope yet. Vector storage, additional search providers and richer
+approval controls remain proposals, not scheduled work. Choose the next increment after the
+open Chrome pre-flight is complete and the user priorities are reviewed.
 
 ## License
 
