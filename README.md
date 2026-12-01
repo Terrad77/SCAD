@@ -204,6 +204,10 @@ Browser run records show provider-reported input/output token totals by stage, t
 output tokens per call against its limit, and calls reported as truncated. Providers may
 omit usage, so the UI marks missing measurements instead of treating them as zero.
 
+The local viewer bundles the variable Roboto font and its SIL Open Font License, including
+Latin and Cyrillic subsets. Main text uses 16px type with a 1.6 line height and does not
+depend on a remote font service.
+
 ### Providers & caching
 
 - **LLM** — `openai` and `anthropic` call the real APIs with retry/timeout handling;

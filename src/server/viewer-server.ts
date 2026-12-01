@@ -115,6 +115,11 @@ export async function startViewer(options: {
         "/fonts/brandsans/BrandSans-Regular.woff2": "font/woff2",
         "/fonts/brandsans/BrandSans-Medium.woff2": "font/woff2",
         "/fonts/brandsans/OFL.txt": "text/plain; charset=utf-8",
+        "/fonts/roboto/Roboto-Cyrillic-Ext.woff2": "font/woff2",
+        "/fonts/roboto/Roboto-Cyrillic.woff2": "font/woff2",
+        "/fonts/roboto/Roboto-Latin-Ext.woff2": "font/woff2",
+        "/fonts/roboto/Roboto-Latin.woff2": "font/woff2",
+        "/fonts/roboto/OFL.txt": "text/plain; charset=utf-8",
       }
       const fontMime = fontFiles[url.pathname]
       if (fontMime && req.method === "GET") {
