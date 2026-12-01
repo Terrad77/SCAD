@@ -29,7 +29,7 @@ import {
   projectExists,
   listProjects,
 } from "../storage/project-store.js"
-import { createLLMProvider } from "../providers/llm/factory.js"
+import { createLLMProvider, parseOutputTokenBudgets } from "../providers/llm/factory.js"
 import type { LLMInstance } from "../providers/llm/factory.js"
 import { createSearchProvider } from "../providers/search/factory.js"
 import type { SearchProvider } from "../providers/search/search-provider.js"
@@ -102,6 +102,7 @@ export function providerFromEnv(): LLMInstance {
     ollamaModel: process.env.OLLAMA_MODEL,
     openaiModel: process.env.OPENAI_MODEL,
     anthropicModel: process.env.ANTHROPIC_MODEL,
+    outputTokenBudgets: parseOutputTokenBudgets(process.env.SCAD_LLM_OUTPUT_TOKEN_BUDGETS),
   })
 }
 
