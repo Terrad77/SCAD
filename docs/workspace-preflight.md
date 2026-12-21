@@ -1,5 +1,32 @@
 # Workspace pre-flight
 
+## v0.14.3 comparison in Chrome
+
+PASS: the MOCK selfCheck project's saved revisions 1 and 2 displayed one changed field,
+Audience question. The comparison showed WARN and UNKNOWN, with historical APPROVE separate
+from current approval. Chrome screenshots showed two columns on desktop and stacked cards at
+390 and 320 pixel viewport settings. The measured CSS widths were 2236, 585 and 480 pixels.
+At each width the document had no horizontal overflow.
+
+PASS: Tab moved focus to the first source disclosure. Space toggled the changed-fields filter
+and restored it. The Chrome warning/error log was empty. The viewport override was reset.
+No project files were changed. Screen-reader and physical touch/device checks remain open.
+
+## v0.14.3 comparison follow-up in the in-app browser
+
+PASS: on the MOCK selfCheck project, comparing saved revisions 1 and 2 showed one changed
+field, Audience question. The result retained WARN and UNKNOWN and showed historical APPROVE
+separately from current approval. Tab moved focus to the first source disclosure. Space toggled
+the changed-fields filter and restored it. The console warning/error log was empty.
+
+PASS: measured viewport 487×1000 CSS pixels showed one grid column and no document overflow.
+At 1800×1125 the comparison used two columns with no document overflow. The temporary
+viewport override was reset. No project files were changed.
+
+At this point the in-app screenshot returned a blank image and Chrome was unavailable. The
+subsequent Chrome comparison check above covers visual inspection. Screen-reader and physical
+touch checks remain open.
+
 ## v0.14.3 Chrome reconnect — 2026-12-08
 
 PASS: `npm run build` completed. The existing Chrome tab at `http://127.0.0.1:4311/` was reloaded; the workspace showed all 8 saved projects and the captured warning/error log was empty. This followed a stale/partial `dist/ui` state that returned 404 for browser modules. `npm run dev` and `npm start` now launch the already-built viewer; the README says to run `npm run build` after source changes. No project data was changed.

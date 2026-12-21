@@ -340,8 +340,8 @@ increments extend the same system:
   writes, human checkpoints, run history, research review and local exports.
 - **v0.14–v0.14.3 — Publication packages (implemented).** Version-bound local packages,
   draft protection, crash recovery and read-only comparison. The rendered Chrome pre-flight
-  specific to the v0.14.3 comparison is still open. Chrome now loads all 8 saved projects
-  after a full build; see `docs/TODO-v0.14.3.md` for the remaining checks.
+  for the v0.14.3 comparison passed at desktop and narrow widths. See
+  `docs/workspace-preflight.md` for the evidence and remaining device checks.
 
 Recent LLM improvements add native structured output where supported, consistent stop and
 refusal handling, configurable per-stage output limits, and provider-reported token usage in
@@ -350,7 +350,7 @@ browser run history. These changes are delivered after the v0.14.3 package incre
 There is no approved v0.15 scope yet. Vector storage, additional search providers and richer
 approval controls remain proposals, not scheduled work. A build/runtime workflow proposal is
 recorded in `docs/proposed-v0.15-build-lifecycle.md`; it is not approved scope. Choose the next
-increment after the open comparison pre-flight is complete and user priorities are reviewed.
+increment after reviewing user priorities.
 
 ## License
 
