@@ -125,6 +125,14 @@ npm run lint
 npm test
 ```
 
+Run the local viewer after building (repeat `npm run build` after changing source files):
+
+```bash
+npm run dev
+```
+
+`npm start` also starts the already-built viewer. Press Ctrl+C to stop it.
+
 Generate a documentary concept offline (no API key required):
 
 ```bash
@@ -332,15 +340,17 @@ increments extend the same system:
   writes, human checkpoints, run history, research review and local exports.
 - **v0.14–v0.14.3 — Publication packages (implemented).** Version-bound local packages,
   draft protection, crash recovery and read-only comparison. The rendered Chrome pre-flight
-  for v0.14.3 is still open; see `docs/TODO-v0.14.3.md`.
+  specific to the v0.14.3 comparison is still open. Chrome now loads all 8 saved projects
+  after a full build; see `docs/TODO-v0.14.3.md` for the remaining checks.
 
 Recent LLM improvements add native structured output where supported, consistent stop and
 refusal handling, configurable per-stage output limits, and provider-reported token usage in
 browser run history. These changes are delivered after the v0.14.3 package increment.
 
 There is no approved v0.15 scope yet. Vector storage, additional search providers and richer
-approval controls remain proposals, not scheduled work. Choose the next increment after the
-open Chrome pre-flight is complete and the user priorities are reviewed.
+approval controls remain proposals, not scheduled work. A build/runtime workflow proposal is
+recorded in `docs/proposed-v0.15-build-lifecycle.md`; it is not approved scope. Choose the next
+increment after the open comparison pre-flight is complete and user priorities are reviewed.
 
 ## License
 

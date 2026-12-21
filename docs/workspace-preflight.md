@@ -1,5 +1,11 @@
 # Workspace pre-flight
 
+## v0.14.3 Chrome reconnect — 2026-12-08
+
+PASS: `npm run build` completed. The existing Chrome tab at `http://127.0.0.1:4311/` was reloaded; the workspace showed all 8 saved projects and the captured warning/error log was empty. This followed a stale/partial `dist/ui` state that returned 404 for browser modules. `npm run dev` and `npm start` now launch the already-built viewer; the README says to run `npm run build` after source changes. No project data was changed.
+
+UNVERIFIED: this reconnect check did not repeat the v0.14.3 revision comparison at desktop/narrow widths or keyboard/focus states. Screenshot capture, screen-reader, physical touch and device checks remain separate gates. See `docs/TODO-v0.14.3.md`.
+
 ## v0.14.3 saved publication comparison — 2026-10-27
 
 PASS: full regression 675 tests / 63 files, source/test TypeScript, full lint, formatting and production build. New tests cover exact whitespace/Cyrillic/link-order changes, positional added/removed fields, identical versions, no input mutation, historical consent/current approval separation, mechanical findings, unchanged journal and protected memory bytes, stale journal signatures, missing/unsafe revisions and authenticated local HTTP GET/Origin/method protections. Existing v0.14.2 recovery identity tests pass unchanged.

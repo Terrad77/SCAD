@@ -13,8 +13,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "tsc --noEmit",
-    "start": "node --env-file-if-exists=.env dist/cli/cli.js",
-    "dev": "node --env-file-if-exists=.env --import tsx src/cli/cli.ts",
+    "start": "node --env-file-if-exists=.env dist/cli/bin.js viewer",
+    "dev": "npm run start --",
     "test": "vitest run"
   },
   "dependencies": {

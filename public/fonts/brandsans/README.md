@@ -1,10 +1,9 @@
 # BrandSans web assets
 
-SCAD uses the original BrandSans 1.200 Regular (400) and Medium (500) WOFF2 files,
-copied without modification from `brandsans/fonts/`. The source package, generator,
-TTF desktop fonts, standalone demo and validation reports stay in `brandsans/`.
-Keep `OFL.txt` with redistributed fonts. Do not replace the font source project with
-this runtime subset.
+SCAD bundles the BrandSans 1.200 Regular (400) and Medium (500) WOFF2 files in this
+directory. These are the maintained webfont assets for the local viewer. Keep `OFL.txt`
+with the redistributed fonts. The full font source project and its standalone demo are
+intentionally excluded from this repository.
 
 `npm run build` copies only these two WOFF2 files and the license into
 `dist/ui/fonts/brandsans/`. The local viewer exposes the exact allowlisted
@@ -18,6 +17,5 @@ The full Unicode Cyrillic block is not covered; unsupported scripts and combinin
 marks use the system fallback. Code and identifiers stay monospaced. This does
 not change the English interface language.
 
-When updating the source fonts, explicitly copy the new WOFF2 files and license
-here, rebuild, and repeat browser reflow/load/fallback checks. Do not copy the
-entire source/demo project into public/.
+When updating the webfont assets, replace the WOFF2 files and license here, rebuild,
+and repeat browser reflow/load/fallback checks.

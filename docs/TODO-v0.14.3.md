@@ -8,6 +8,7 @@
 - [x] Verify immutable journal/protected files, invalid revisions, stale identity and HTTP protections.
 - [x] Run full regression (675 tests / 63 files), source/test types and lint.
 - [x] Finish final production build/format and live read-only MOCK API verification on 4311.
-- [ ] Complete rendered Chrome pre-flight when the browser extension reconnects; current MCP inventory has no Chrome surface.
+- [x] Reconnect Chrome and reload the rebuilt viewer on 4311: all 8 saved projects appeared and the browser warning/error log was empty (2026-12-08).
+- [ ] Complete the comparison-specific rendered pre-flight: inspect before/after changes at desktop and narrow widths, plus keyboard/focus behavior.
 
 No upload, provider invocation, semantic certification, automatic approval, regeneration, source migration or commit/push. Native hardware, touch and screen-reader checks remain separate gates.

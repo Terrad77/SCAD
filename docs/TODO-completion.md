@@ -1,6 +1,6 @@
 # Completion TODO
 
-Baseline: main b0e9bb9 (v0.13.3). Existing untracked brandsans/ is unrelated and retained.
+Baseline: main b0e9bb9 (v0.13.3). At that time the unrelated brandsans/ source package was present and retained; the source package has since been removed, while SCAD's runtime webfont assets remain under public/fonts/brandsans/.
 
 - [x] Read repository guidance and current workflow specs. The original Downloads specifications are unavailable; existing versioned docs define the implemented contracts.
 - [x] Implement browser review and explicit continuation for all nine pipeline stages; all-stage execution covered by the mock integration test.
