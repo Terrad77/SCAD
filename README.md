@@ -131,7 +131,10 @@ Run the local viewer after building (repeat `npm run build` after changing sourc
 npm run dev
 ```
 
-`npm start` also starts the already-built viewer. Press Ctrl+C to stop it.
+`npm start` also starts the already-built viewer. Press Ctrl+C to stop it before rebuilding.
+The build stages and verifies the viewer assets before replacing `dist/`. If startup reports
+an incomplete build, run `npm run build` again. For interrupted builds and lock recovery,
+see [the build lifecycle](docs/v0.15-build-lifecycle.md).
 
 Generate a documentary concept offline (no API key required):
 
@@ -347,10 +350,10 @@ Recent LLM improvements add native structured output where supported, consistent
 refusal handling, configurable per-stage output limits, and provider-reported token usage in
 browser run history. These changes are delivered after the v0.14.3 package increment.
 
-There is no approved v0.15 scope yet. Vector storage, additional search providers and richer
-approval controls remain proposals, not scheduled work. A build/runtime workflow proposal is
-recorded in `docs/proposed-v0.15-build-lifecycle.md`; it is not approved scope. Choose the next
-increment after reviewing user priorities.
+v0.15 implements the build and viewer startup lifecycle described in
+[the design note](docs/v0.15-build-lifecycle.md). Vector storage, additional search providers
+and richer approval controls remain unscheduled. Choose the next increment after reviewing
+user priorities.
 
 ## License
 
