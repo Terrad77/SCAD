@@ -149,10 +149,17 @@ A stale approval is not deleted. It is retained as historical evidence and exclu
 ## 8. Incremental implementation plan
 
 ### Phase A — policy contract
-- Add typed governance action, outcome, reason-code and policy-context contracts.
-- Add a pure policy evaluator with exhaustive action mapping.
-- Add table-driven tests for every action and state combination.
-- Keep existing ApprovalLedger as the only approval authority.
+- Implemented in `src/core/governance/policy.ts` with typed actions, outcomes,
+  reason codes, context and policy contracts.
+- The pure evaluator uses an exhaustive action-class mapping and fails closed on
+  unknown actions, malformed input and invalid policies.
+- Tests cover every action, human and automated authority, approval matching,
+  signature drift and invalid context.
+- Approval evidence is a read-only snapshot shaped around the existing
+  `ApprovalAuthority`; `ApprovalLedger` remains the approval source of truth.
+
+Phase A defines and tests the policy boundary. Application commands do not yet
+invoke it. Wiring the evaluator into those commands is Phase B.
 
 ### Phase B — command enforcement
 - Integrate policy evaluation into application commands for stage review, reasoning handoff, revision and publication release.
