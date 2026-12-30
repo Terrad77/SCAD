@@ -11,6 +11,7 @@ import {
 } from "./production/approval.js"
 import type { EpistemicPreparationResult } from "../agents/production/epistemic-prep.js"
 import type { ReasoningContext } from "./production/types.js"
+import { evaluateStageGovernanceApproval } from "./governance/policy.js"
 import type {
   ClaimsOutput,
   FactCheckOutput,
@@ -176,11 +177,9 @@ export class Pipeline {
   /**
    * The review loop for one stage, ending with a recorded approval.
    *
-   * Only a HUMAN decision is recorded. A machine disposition (`auto`) is
-   * accepted and moved past, but it is never written to the ledger, for two
-   * reasons: governance state stays something a person authored, and an `auto`
-   * record could otherwise let a later interactive run skip a checkpoint that no
-   * person has ever read. Re-running an auto gate costs nothing.
+   * A checkpoint advances only after an exact human approval. Machine
+   * dispositions are rejected by the governance policy and never enter the
+   * approval ledger.
    *
    * A human approval is written AFTER the (possibly replaced) artifact is
    * persisted, so the recorded signature always describes what is actually on
@@ -213,19 +212,24 @@ export class Pipeline {
           artifacts[stage as keyof PipelineArtifacts] = result as never
           context[stage] = result
         }
-        // An unset authority is read as human: a gate that cannot say who
-        // decided gets the stricter treatment.
-        if ((decision.authority ?? "human") === "human") {
-          const proposal = proposalFor(stage, result, consumed)
-          await this.ledger.record({
-            stage,
-            artifactSignature: proposal.artifactSignature,
-            dependencySignature: proposal.dependencySignature,
-            decidedAt: new Date().toISOString(),
-            authority: "human",
-            modified: decision.replacement !== undefined,
-          })
-        }
+        const proposal = proposalFor(stage, result, consumed)
+        const governance = evaluateStageGovernanceApproval(
+          stage,
+          proposal,
+          decision.authority ?? "auto",
+        )
+        if (governance.outcome !== "ALLOW")
+          throw new Error(
+            `Governance denied ${stage}: ${governance.reasonCode}. Human review is required. Resume with an interactive human approval gate.`,
+          )
+        await this.ledger.record({
+          stage,
+          artifactSignature: proposal.artifactSignature,
+          dependencySignature: proposal.dependencySignature,
+          decidedAt: new Date().toISOString(),
+          authority: "human",
+          modified: decision.replacement !== undefined,
+        })
         return
       }
 
@@ -239,7 +243,7 @@ export class Pipeline {
         continue
       }
 
-      await store.remove(stage)
+      // Keep the rejected candidate as historical evidence for inspection.
       throw new StageRejectedError(stage, decision.message ?? "Rejected by human reviewer")
     }
   }

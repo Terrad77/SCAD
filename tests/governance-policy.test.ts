@@ -3,6 +3,8 @@ import {
   DEFAULT_GOVERNANCE_POLICY,
   GOVERNANCE_ACTIONS,
   evaluateGovernancePolicy,
+  evaluateLedgerGovernanceApproval,
+  evaluateStageGovernanceApproval,
   type GovernanceAction,
   type GovernanceActor,
   type GovernanceApproval,
@@ -76,10 +78,17 @@ describe("governance policy mapping", () => {
   it.each(["research_checkpoint_approval", "production_artifact_review"] as const)(
     "requires review for %s",
     (action) => {
-      expect(evaluateGovernancePolicy({ action, actor: system, proposal })).toMatchObject({
+      const context = { action, actor: system, proposal } as const
+      expect(evaluateGovernancePolicy(context)).toMatchObject({
         outcome: "REQUIRE_APPROVAL",
         actionClass: "REVIEW_REQUIRED",
         reasonCode: "REVIEW_REQUIRED",
+      })
+      expect(
+        evaluateGovernancePolicy({ ...context, actor: human, approval: approval(action) }),
+      ).toMatchObject({
+        outcome: "ALLOW",
+        reasonCode: "HUMAN_APPROVAL_MATCHED",
       })
     },
   )
@@ -117,6 +126,17 @@ describe("governance policy mapping", () => {
 })
 
 describe("approval binding and fail-closed outcomes", () => {
+  it("does not accept a human-labeled approval from a system actor", () => {
+    expect(
+      evaluateGovernancePolicy({
+        action: "research_checkpoint_approval",
+        actor: system,
+        proposal,
+        approval: approval("research_checkpoint_approval"),
+      }),
+    ).toMatchObject({ outcome: "DENY", reasonCode: "HUMAN_ACTOR_REQUIRED" })
+  })
+
   it("does not interpret an automated decision as human approval", () => {
     expect(
       evaluateGovernancePolicy(
@@ -202,5 +222,63 @@ describe("approval binding and fail-closed outcomes", () => {
       outcome: "DENY",
       reasonCode: "INVALID_POLICY",
     })
+  })
+})
+
+describe("existing checkpoint enforcement mapping", () => {
+  it.each([
+    "research",
+    "claims",
+    "hypotheses",
+    "factCheck",
+    "epistemicPreparation",
+    "narrative",
+    "visual",
+    "selfCheck",
+    "revision.narrative",
+    "revision.final",
+    "revision.reasoningContext",
+    "reasoningContext",
+  ])("allows a matching human decision for %s", (stage) => {
+    expect(evaluateStageGovernanceApproval(stage, proposal, "human")).toMatchObject({
+      outcome: "ALLOW",
+      reasonCode: "HUMAN_APPROVAL_MATCHED",
+    })
+  })
+
+  it("rejects unknown stages and automated gate decisions", () => {
+    expect(evaluateStageGovernanceApproval("future-stage", proposal, "human")).toMatchObject({
+      outcome: "DENY",
+      reasonCode: "UNKNOWN_ACTION",
+    })
+    expect(evaluateStageGovernanceApproval("reasoningContext", proposal, "auto")).toMatchObject({
+      outcome: "DENY",
+      reasonCode: "AUTOMATED_APPROVAL_NOT_AUTHORIZED",
+    })
+  })
+
+  it("accepts only a current human ApprovalLedger record", () => {
+    const current = {
+      stage: "research",
+      ...proposal,
+      authority: "human" as const,
+      decidedAt: "2026-12-01T00:00:00.000Z",
+      modified: false,
+    }
+    expect(evaluateLedgerGovernanceApproval("research", current, current).outcome).toBe("ALLOW")
+    expect(
+      evaluateLedgerGovernanceApproval("research", current, { ...current, authority: "auto" })
+        .outcome,
+    ).toBe("DENY")
+    expect(
+      evaluateLedgerGovernanceApproval("research", current, {
+        ...current,
+        artifactSignature: "c".repeat(64),
+      }).reasonCode,
+    ).toBe("ARTIFACT_SIGNATURE_MISMATCH")
+    expect(
+      evaluateLedgerGovernanceApproval("research", current, { ...current, stage: "claims" })
+        .outcome,
+    ).toBe("DENY")
   })
 })

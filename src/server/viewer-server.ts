@@ -187,6 +187,7 @@ export async function startViewer(options: {
                     options.dataDir,
                     name,
                     await readProjectBody(req, 128 * 1024),
+                    { kind: "human", source: "local-browser-session" },
                   )
         res.setHeader("Content-Type", "application/json; charset=utf-8")
         res.end(JSON.stringify(result))
@@ -227,7 +228,10 @@ export async function startViewer(options: {
         const result =
           req.method === "GET"
             ? await runs.review(name)
-            : await runs.decide(name, await readProjectBody(req))
+            : await runs.decide(name, await readProjectBody(req), {
+                kind: "human",
+                source: "local-browser-session",
+              })
         res.setHeader("Content-Type", "application/json; charset=utf-8")
         res.end(JSON.stringify(result))
         return

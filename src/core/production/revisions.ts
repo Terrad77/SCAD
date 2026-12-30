@@ -2,7 +2,12 @@ import { z } from "zod"
 import type { MemoryStore } from "../memory/json-memory.js"
 import { ScopedMemory } from "../memory/scoped-memory.js"
 import type { ApprovalGate } from "../pipeline.js"
-import { ApprovalLedger, contentSignature, dependencySignature } from "./approval.js"
+import {
+  ApprovalLedger,
+  contentSignature,
+  dependencySignature,
+  type StageProposal,
+} from "./approval.js"
 import {
   EPISTEMIC_PIPELINE_KEYS,
   REASONING_ARTIFACT_KEYS,
@@ -18,6 +23,10 @@ import {
   type HypothesisVerification,
 } from "../schemas.js"
 import { verifyContextIntegrity } from "./signature.js"
+import {
+  evaluateLedgerGovernanceApproval,
+  evaluateStageGovernanceApproval,
+} from "../governance/policy.js"
 import { guardNarrative, guardVisual } from "./guards.js"
 import { ProductionEngine } from "../../agents/production/production-engine.js"
 import { buildReasoningContext } from "../../agents/production/reasoning-context.js"
@@ -254,7 +263,7 @@ export class ProductionRevisionEngine {
           artifactSignature: contentSignature(artifact),
           dependencySignature: this.dependencies(revision, stage),
         }
-        if (await this.ledger.isApproved(proposal)) break
+        if (await this.isGovernedApproved(`revision.${stage}`, proposal)) break
         const decision = await approvals.review(`revision.${stage}`, {
           revisionId: revision.id,
           artifact,
@@ -291,6 +300,16 @@ export class ProductionRevisionEngine {
           )
             continue
         }
+        const governance = evaluateStageGovernanceApproval(
+          `revision.${stage}`,
+          {
+            artifactSignature: contentSignature(revision.candidate[stage]),
+            dependencySignature: proposal.dependencySignature,
+          },
+          decision.authority,
+        )
+        if (governance.outcome !== "ALLOW")
+          throw new Error(`Governance denied revision review: ${governance.reasonCode}`)
         await this.ledger.record({
           ...proposal,
           artifactSignature: contentSignature(revision.candidate[stage]),
@@ -319,7 +338,7 @@ export class ProductionRevisionEngine {
       artifactSignature: contentSignature(revision.candidate),
       dependencySignature: contentSignature(plan),
     }
-    if (!(await this.ledger.isApproved(final))) {
+    if (!(await this.isGovernedApproved("revision.final", final))) {
       const decision = await approvals.review("revision.final", {
         revisionId: revision.id,
         candidate: revision.candidate,
@@ -333,6 +352,13 @@ export class ProductionRevisionEngine {
       }
       if (decision.authority !== "human" || decision.replacement !== undefined)
         throw new Error("Final revision requires human approval without replacement")
+      const governance = evaluateStageGovernanceApproval(
+        "revision.final",
+        final,
+        decision.authority,
+      )
+      if (governance.outcome !== "ALLOW")
+        throw new Error(`Governance denied final revision review: ${governance.reasonCode}`)
       await this.ledger.record({
         ...final,
         authority: "human",
@@ -435,7 +461,7 @@ export class ProductionRevisionEngine {
       artifactSignature: contentSignature(revision.candidate),
       dependencySignature: contentSignature(revision.plan),
     }
-    if (!(await this.ledger.isApproved(final)))
+    if (!(await this.isGovernedApproved("revision.final", final)))
       throw new Error("Final approval missing or changed; cannot publish")
     for (const key of PRODUCTION_WRITE_KEYS) {
       await this.assertInputs(revision)
@@ -455,6 +481,15 @@ export class ProductionRevisionEngine {
     revision.status = "COMPLETED"
     await this.save(journal)
     return revision
+  }
+
+  private async isGovernedApproved(stage: string, proposal: StageProposal): Promise<boolean> {
+    const record = await this.ledger.get(proposal.stage)
+    return Boolean(
+      record &&
+      (await this.ledger.isApproved(proposal)) &&
+      evaluateLedgerGovernanceApproval(stage, proposal, record).outcome === "ALLOW",
+    )
   }
 }
 

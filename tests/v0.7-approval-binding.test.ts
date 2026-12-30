@@ -131,7 +131,7 @@ describe("H7 — approval is a recorded fact, not an artifact's existence", () =
     const observed: string[] = []
     const pipeline = new Pipeline(
       new CrashingStore(memory, "narrative", 1),
-      new AutoApprover(),
+      new ScriptedGate(),
       async (stage) => artifactFor(stage),
       {},
       (stage, key) => observed.push(`${stage}:${key}`),
@@ -303,20 +303,36 @@ describe("H7 — crash recovery", () => {
 })
 
 describe("H7 — human and machine decisions stay distinguishable", () => {
-  it("records an auto approval nowhere, so governance is only human-authored", async () => {
-    await new Pipeline(memory, new AutoApprover(), async (stage) => artifactFor(stage)).run()
+  it("denies an automated checkpoint without recording it as human approval", async () => {
+    await expect(
+      new Pipeline(memory, new AutoApprover(), async (stage) => artifactFor(stage)).run(),
+    ).rejects.toThrow("Governance denied research")
+    expect(await memory.get("research")).toEqual(artifactFor("research"))
     expect(await memory.get("approved")).toBeNull()
   })
 
-  it("does not let an auto decision satisfy a later human checkpoint", async () => {
-    // An automated run leaves artifacts but no approvals, so a human opening the
-    // project afterwards is still asked about every one of them.
-    await new Pipeline(memory, new AutoApprover(), async (stage) => artifactFor(stage)).run()
+  it("reopens the preserved automated candidate for human review", async () => {
+    await expect(
+      new Pipeline(memory, new AutoApprover(), async (stage) => artifactFor(stage)).run(),
+    ).rejects.toThrow("Governance denied research")
     expect(await memory.get("approved")).toBeNull()
 
     const human = new ScriptedGate()
-    await new Pipeline(memory, human, neverRan).run()
+    await new Pipeline(memory, human, async (stage) => artifactFor(stage)).run()
     expect(human.seen).toEqual([...PIPELINE_ORDER])
+  })
+
+  it("blocks an automated reasoning-to-production handoff after upstream human review", async () => {
+    await approveSeeded()
+    await memory.remove("narrative")
+    const pipeline = new Pipeline(memory, new AutoApprover(), async (stage) => {
+      if (stage !== "reasoningContext") throw new Error(`Unexpected generation: ${stage}`)
+      return artifactFor(stage)
+    })
+    await expect(pipeline.run(false, new Set(["reasoningContext"]))).rejects.toThrow(
+      "Governance denied reasoningContext",
+    )
+    expect(await memory.get("narrative")).toBeNull()
   })
 
   it("binds a human approval to the exact content and the exact upstream chain", async () => {

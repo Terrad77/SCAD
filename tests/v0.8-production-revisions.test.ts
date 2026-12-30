@@ -43,6 +43,7 @@ beforeEach(async () => {
     question: "Can humanity become a new species?",
     title: "Demo",
     referenceDate: "2024-06-01T00:00:00.000Z",
+    approvals: human,
   })
   engine = new ProductionRevisionEngine(memory)
   const raw = createRevisionGenerator(new ScopedMemory(memory, new Set()), provider())

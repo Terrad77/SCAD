@@ -32,6 +32,7 @@ import {
   outputArtifacts,
 } from "../cli/cli.js"
 import { ProjectReader, ViewerError } from "./project-reader.js"
+import type { GovernanceActor } from "../core/governance/policy.js"
 import { validateProjectId, withProjectWrite } from "./project-write-coordinator.js"
 
 const Request = z
@@ -508,7 +509,7 @@ export class ProjectRuns {
       throw new ViewerError(409, "REVIEW_NOT_AVAILABLE", "No browser checkpoint is available")
     return readCheckpointReview(this.base, name, folder, run)
   }
-  async decide(name: string, input: unknown) {
+  async decide(name: string, input: unknown, actor: GovernanceActor) {
     const parsed = ReviewRequestSchema.safeParse(input)
     if (!parsed.success)
       throw new ViewerError(
@@ -525,7 +526,7 @@ export class ProjectRuns {
       const run = await this.load(folder, parsed.data.runId)
       if (run.project !== name)
         throw new ViewerError(409, "CHECKPOINT_CHANGED", "Checkpoint does not match the project")
-      return decideCheckpoint(this.base, name, folder, run, parsed.data)
+      return decideCheckpoint(this.base, name, folder, run, parsed.data, actor)
     })
   }
   async close() {

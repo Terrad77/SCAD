@@ -162,9 +162,15 @@ Phase A defines and tests the policy boundary. Application commands do not yet
 invoke it. Wiring the evaluator into those commands is Phase B.
 
 ### Phase B — command enforcement
-- Integrate policy evaluation into application commands for stage review, reasoning handoff, revision and publication release.
-- Fail closed on unknown actions, malformed signatures, stale candidates and corrupt governance state.
-- Keep CLI and browser behavior consistent by routing both through the same application command.
+- Implemented at the core `Pipeline` checkpoint, browser checkpoint decision/resume,
+  production revision and publication approval/export boundaries.
+- Unknown checkpoint actions, automated approvals, changed signatures and incomplete
+  approval records fail closed. Rejected pipeline candidates remain available for review.
+- CLI pipeline execution and browser checkpoint commands evaluate the same policy and
+  reuse the existing `ApprovalLedger` and run receipts.
+
+Human identity still comes from the existing local review boundary. The policy contract
+does not independently authenticate an operator or add multi-user roles.
 
 ### Phase C — decision/audit unification
 - Reuse existing decision receipts and journals.

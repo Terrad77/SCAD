@@ -139,17 +139,18 @@ see [the build lifecycle](docs/v0.15-build-lifecycle.md).
 Generate a documentary concept offline (no API key required):
 
 ```bash
-LLM_PROVIDER=mock npx scad documentary humanity-species
+LLM_PROVIDER=mock npx scad documentary humanity-species --interactive
 ```
 
-The mock provider returns deterministic JSON responses suitable for demos and testing,
-and the built-in mock search provider makes the whole chain run offline.
+The mock provider returns deterministic JSON responses and the built-in mock search provider
+works offline. The interactive flag lets a person review each checkpoint before the next
+stage uses it.
 
 ## Commands
 
 | Command                                                 | Description                                                          |
 | ------------------------------------------------------- | -------------------------------------------------------------------- |
-| `npx scad documentary <title>`                          | Run the full pipeline for a documentary concept                      |
+| `npx scad documentary <title>`                          | Generate a candidate until a human review is required                |
 | `npx scad documentary <title> --force`                  | Re-run all stages from scratch                                       |
 | `npx scad documentary <title> --interactive`            | Halt at checkpoints for human approval                               |
 | `npx scad documentary <title> --provider <mock\|brave>` | Override the search provider for this run                            |
@@ -164,15 +165,16 @@ and the built-in mock search provider makes the whole chain run offline.
 
 ### Human Approval
 
-SCAD is not fully autonomous by default. Pass `--interactive` (or `-i`) to review each
-checkpoint before it is locked in:
+SCAD requires human review before a pipeline checkpoint can authorize downstream work. Pass
+`--interactive` (or `-i`) to review each checkpoint:
 
 - **RESEARCH REVIEW** → **HYPOTHESIS REVIEW** → **NARRATIVE REVIEW** → **FINAL FACT CHECK**
 
 At every checkpoint you can: `(a)pprove`, `(r)eject`, `(m)odify` (opens the artifact in
 `$EDITOR`), or `(g)enerate` the stage again. Approved states are recorded in
-`data/projects/<name>/memory/approved.json`. Without the flag, the pipeline auto-approves
-every stage (suitable for automation and CI).
+`data/projects/<name>/memory/approved.json`. Machine decisions cannot approve checkpoints.
+Without the flag, generation stops at the first checkpoint that needs human review and keeps
+the candidate for a later interactive run.
 
 Set `SCAD_DATA_DIR` to change the output root (default: `data/projects`).
 

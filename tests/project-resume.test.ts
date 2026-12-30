@@ -9,6 +9,7 @@ import { initProject } from "../src/storage/project-store.js"
 import { withProjectWrite } from "../src/application/project-write-coordinator.js"
 import { startViewer, type ViewerServer } from "../src/server/viewer-server.js"
 let root: string, jobs: ProjectRuns, server: ViewerServer | undefined
+const humanActor = { kind: "human", source: "test-local-operator" } as const
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "scad-resume-"))
   await initProject(root, "demo", "How does evolution work?", "Evolution")
@@ -33,9 +34,12 @@ afterEach(async () => {
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
+async function decide(input: unknown) {
+  return jobs.decide("demo", input, humanActor)
+}
 async function approve(action: "APPROVE" | "REJECT" = "APPROVE") {
   const review = await jobs.review("demo")
-  await jobs.decide("demo", {
+  await decide({
     requestId: randomUUID(),
     runId: review.runId,
     expectedVersion: review.version,

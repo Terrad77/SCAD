@@ -1,4 +1,8 @@
-import type { ApprovalAuthority } from "../production/approval.js"
+import type {
+  ApprovalAuthority,
+  StageApprovalRecord,
+  StageProposal,
+} from "../production/approval.js"
 
 export const GOVERNANCE_ACTIONS = [
   "research",
@@ -67,6 +71,7 @@ export type GovernanceContext =
       readonly action: "research_checkpoint_approval" | "production_artifact_review"
       readonly actor: GovernanceActor
       readonly proposal: GovernanceProposal
+      readonly approval?: GovernanceApproval
     }
   | {
       readonly action: "reasoning_to_production_handoff" | "publication_release_export"
@@ -138,6 +143,10 @@ function isActor(value: unknown): value is GovernanceActor {
   return value.kind === "human" || value.kind === "system"
 }
 
+export function isHumanGovernanceActor(value: unknown): value is GovernanceActor {
+  return isActor(value) && value.kind === "human"
+}
+
 function hasProposal(value: unknown): value is GovernanceProposal {
   return (
     isRecord(value) &&
@@ -204,7 +213,33 @@ export function evaluateGovernancePolicy(
     case "REVIEW_REQUIRED":
       if (!hasProposal(context.proposal))
         return decision("DENY", context, policy, actionClass, "INVALID_CONTEXT")
-      return decision("REQUIRE_APPROVAL", context, policy, actionClass, "REVIEW_REQUIRED")
+      if (context.approval === undefined)
+        return decision("REQUIRE_APPROVAL", context, policy, actionClass, "REVIEW_REQUIRED")
+      if (context.actor.kind !== "human")
+        return decision("DENY", context, policy, actionClass, "HUMAN_ACTOR_REQUIRED")
+      if (!hasApproval(context.approval))
+        return decision("DENY", context, policy, actionClass, "INVALID_CONTEXT")
+      if (context.approval.authority !== "human")
+        return decision("DENY", context, policy, actionClass, "AUTOMATED_APPROVAL_NOT_AUTHORIZED")
+      if (context.approval.action !== action)
+        return decision("DENY", context, policy, actionClass, "APPROVAL_ACTION_MISMATCH")
+      if (context.approval.artifactSignature !== context.proposal.artifactSignature)
+        return decision(
+          "REQUIRE_APPROVAL",
+          context,
+          policy,
+          actionClass,
+          "ARTIFACT_SIGNATURE_MISMATCH",
+        )
+      if (context.approval.dependencySignature !== context.proposal.dependencySignature)
+        return decision(
+          "REQUIRE_APPROVAL",
+          context,
+          policy,
+          actionClass,
+          "DEPENDENCY_SIGNATURE_MISMATCH",
+        )
+      return decision("ALLOW", context, policy, actionClass, "HUMAN_APPROVAL_MATCHED")
     case "HUMAN_APPROVAL_REQUIRED": {
       if (!hasProposal(context.proposal))
         return decision("DENY", context, policy, actionClass, "INVALID_CONTEXT")
@@ -243,4 +278,108 @@ export function evaluateGovernancePolicy(
       return exhaustive
     }
   }
+}
+
+/** Resolve the policy action associated with an existing pipeline checkpoint. */
+export function governanceActionForCheckpoint(stage: string): GovernanceAction | null {
+  if (stage.startsWith("revision.")) {
+    const revisionStage = stage.slice("revision.".length)
+    if (revisionStage === "reasoningContext") return "reasoning_to_production_handoff"
+    if (["narrative", "visual", "selfCheck", "final"].includes(revisionStage))
+      return "production_artifact_review"
+    return null
+  }
+  switch (stage) {
+    case "research":
+    case "claims":
+    case "hypotheses":
+    case "factCheck":
+    case "epistemicPreparation":
+      return "research_checkpoint_approval"
+    case "reasoningContext":
+      return "reasoning_to_production_handoff"
+    case "narrative":
+    case "visual":
+    case "selfCheck":
+      return "production_artifact_review"
+    default:
+      return null
+  }
+}
+
+/** Evaluate an exact human decision using approval evidence from the current source of truth. */
+export function evaluateRecordedGovernanceApproval(
+  action: GovernanceAction,
+  proposal: GovernanceProposal,
+  approval: GovernanceApproval,
+): GovernanceDecision {
+  const actor: GovernanceActor =
+    approval.authority === "human"
+      ? { kind: "human", source: "existing-review-flow" }
+      : { kind: "system", source: "automated-review-flow" }
+  const context = { action, actor, proposal, approval } as GovernanceContext
+  return evaluateGovernancePolicy(context)
+}
+
+/** Evaluate a decision returned by an existing stage review gate. */
+export function evaluateStageGovernanceApproval(
+  stage: string,
+  proposal: GovernanceProposal,
+  authority: ApprovalAuthority,
+  trustedActor?: GovernanceActor,
+): GovernanceDecision {
+  const action = governanceActionForCheckpoint(stage)
+  if (!action) {
+    return evaluateGovernancePolicy({
+      action: stage,
+      actor: { kind: "system", source: "stage" },
+    } as GovernanceContext)
+  }
+  const approval = { action, authority, ...proposal }
+  if (trustedActor)
+    return evaluateGovernancePolicy({
+      action,
+      actor: trustedActor,
+      proposal,
+      approval,
+    } as GovernanceContext)
+  return evaluateGovernancePolicy({
+    action,
+    actor:
+      trustedActor ??
+      (authority === "human"
+        ? { kind: "human", source: "existing-review-flow" }
+        : { kind: "system", source: "automated-review-flow" }),
+    proposal,
+    approval,
+  } as GovernanceContext)
+}
+
+/** Evaluate the current record from ApprovalLedger without creating a second approval source. */
+export function evaluateLedgerGovernanceApproval(
+  stage: string,
+  proposal: StageProposal,
+  record: StageApprovalRecord,
+): GovernanceDecision {
+  const action = governanceActionForCheckpoint(stage)
+  if (!action) {
+    return evaluateGovernancePolicy({
+      action: stage,
+      actor: { kind: "system", source: "ledger" },
+    } as GovernanceContext)
+  }
+  if (record.stage !== proposal.stage) {
+    return evaluateGovernancePolicy({
+      action,
+      actor: { kind: "system", source: "ledger" },
+      proposal,
+      approval: { action: "" as GovernanceAction, authority: record.authority, ...proposal },
+    } as GovernanceContext)
+  }
+  return evaluateRecordedGovernanceApproval(action, proposal, {
+    action,
+    authority: record.authority,
+    artifactSignature: record.artifactSignature,
+    dependencySignature: record.dependencySignature,
+  })
 }

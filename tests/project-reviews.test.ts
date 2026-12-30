@@ -12,6 +12,7 @@ import { initProject } from "../src/storage/project-store.js"
 import { startViewer, type ViewerServer } from "../src/server/viewer-server.js"
 import type { ReviewRequest } from "../src/application/project-reviews.js"
 let root: string, jobs: ProjectRuns, server: ViewerServer | undefined
+const humanActor = { kind: "human", source: "test-local-operator" } as const
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "scad-reviews-"))
   await initProject(root, "demo", "How does evolution work?", "Evolution")
@@ -48,6 +49,9 @@ async function request(action: ReviewRequest["action"] = "APPROVE"): Promise<Rev
     reason: action === "REJECT" ? "Sources need verification" : "Reviewed",
   }
 }
+async function decide(input: unknown) {
+  return jobs.decide("demo", input, humanActor)
+}
 async function journal() {
   const key = (await readdir(join(root, ".scad-runs")))[0]!
   const folder = join(root, ".scad-runs", key),
@@ -55,13 +59,19 @@ async function journal() {
   return { folder, id, path: join(folder, id + ".json") }
 }
 describe("Research browser decisions", () => {
+  it("rejects decisions without a trusted human actor", async () => {
+    await expect(
+      jobs.decide("demo", await request(), { kind: "system", source: "test-system" }),
+    ).rejects.toMatchObject({ status: 403, code: "HUMAN_ACTOR_REQUIRED" })
+    expect((await jobs.review("demo")).decision).toBeNull()
+  })
   it("records a real human ledger approval for exact raw content and preserves candidate/output bytes", async () => {
     const candidate = join(root, "demo", "memory", "research.json")
     const bytes = await readFile(candidate)
     const review = await jobs.review("demo")
     expect(review.decidable).toBe(true)
     const input = await request()
-    const decision = await jobs.decide("demo", input)
+    const decision = await decide(input)
     expect(decision.action).toBe("APPROVE")
     const ledger = new ApprovalLedger(new JsonMemoryStore(join(root, "demo", "memory")))
     expect(
@@ -86,10 +96,10 @@ describe("Research browser decisions", () => {
     const candidate = join(root, "demo", "memory", "research.json"),
       bytes = await readFile(candidate)
     const input = await request("REJECT")
-    await expect(jobs.decide("demo", { ...input, reason: " " })).rejects.toMatchObject({
+    await expect(decide({ ...input, reason: " " })).rejects.toMatchObject({
       code: "INVALID_DECISION",
     })
-    expect((await jobs.decide("demo", input)).reason).toBe(input.reason)
+    expect((await decide(input)).reason).toBe(input.reason)
     expect(await readFile(candidate)).toEqual(bytes)
     expect(
       await new ApprovalLedger(new JsonMemoryStore(join(root, "demo", "memory"))).get("research"),
@@ -110,7 +120,7 @@ describe("Research browser decisions", () => {
         await writeFile(path, JSON.stringify({ ...value, title: "Changed title" }))
       } else
         await writeFile(join(root, "demo", "memory", "claims.json"), JSON.stringify({ claims: [] }))
-      await expect(jobs.decide("demo", input)).rejects.toMatchObject({ status: 409 })
+      await expect(decide(input)).rejects.toMatchObject({ status: 409 })
       expect(
         await new ApprovalLedger(new JsonMemoryStore(join(root, "demo", "memory"))).get("research"),
       ).toBeNull()
@@ -118,7 +128,7 @@ describe("Research browser decisions", () => {
   )
   it("replays across instances without overwriting a later ledger record or duplicating events", async () => {
     const input = await request(),
-      first = await jobs.decide("demo", input),
+      first = await decide(input),
       { path } = await journal(),
       bytes = await readFile(path)
     const store = new JsonMemoryStore(join(root, "demo", "memory")),
@@ -127,11 +137,11 @@ describe("Research browser decisions", () => {
     await ledger.record({ ...original, artifactSignature: "a".repeat(64) })
     const ledgerBytes = await readFile(join(store.location, "approved.json"))
     const restarted = new ProjectRuns(root)
-    expect(await restarted.decide("demo", input)).toEqual(first)
+    expect(await restarted.decide("demo", input, humanActor)).toEqual(first)
     expect(await readFile(join(store.location, "approved.json"))).toEqual(ledgerBytes)
     expect(await readFile(path)).toEqual(bytes)
     await expect(
-      restarted.decide("demo", { ...input, requestId: randomUUID() }),
+      restarted.decide("demo", { ...input, requestId: randomUUID() }, humanActor),
     ).rejects.toMatchObject({ code: "DECISION_CONFLICT" })
     await restarted.close()
   })
@@ -139,7 +149,7 @@ describe("Research browser decisions", () => {
     "reconciles a committed ledger after crash, journal already written=%s",
     async (journalWritten) => {
       const input = await request(),
-        first = await jobs.decide("demo", input),
+        first = await decide(input),
         { folder, id, path } = await journal()
       await rm(join(folder, id + ".decision-done.json"))
       if (!journalWritten) {
@@ -149,7 +159,7 @@ describe("Research browser decisions", () => {
         await writeFile(path, JSON.stringify(saved))
       }
       const before = await readFile(join(root, "demo", "memory", "approved.json"))
-      expect(await jobs.decide("demo", input)).toEqual(first)
+      expect(await decide(input)).toEqual(first)
       expect(await readFile(join(root, "demo", "memory", "approved.json"))).toEqual(before)
       expect(
         (await jobs.status("demo")).run?.events.filter((e) =>
@@ -160,25 +170,25 @@ describe("Research browser decisions", () => {
   )
   it("refuses corrupt ledger, unknown fields, shared ownership and legacy unsigned checkpoints", async () => {
     const input = await request()
-    await expect(jobs.decide("demo", { ...input, authority: "auto" })).rejects.toMatchObject({
+    await expect(decide({ ...input, authority: "auto" })).rejects.toMatchObject({
       code: "INVALID_DECISION",
     })
     await withProjectWrite(root, "demo", "cli", async () => {
-      await expect(jobs.decide("demo", input)).rejects.toMatchObject({ code: "PROJECT_BUSY" })
+      await expect(decide(input)).rejects.toMatchObject({ code: "PROJECT_BUSY" })
     })
     await writeFile(join(root, "demo", "memory", "approved.json"), "{")
-    await expect(jobs.decide("demo", input)).rejects.toMatchObject({ code: "APPROVALS_INVALID" })
+    await expect(decide(input)).rejects.toMatchObject({ code: "APPROVALS_INVALID" })
     await rm(join(root, "demo", "memory", "approved.json"))
     const { path } = await journal(),
       saved = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>
     delete saved.checkpoint
     await writeFile(path, JSON.stringify(saved))
     expect((await jobs.review("demo")).decidable).toBe(false)
-    await expect(jobs.decide("demo", input)).rejects.toMatchObject({ code: "CHECKPOINT_CHANGED" })
+    await expect(decide(input)).rejects.toMatchObject({ code: "CHECKPOINT_CHANGED" })
   })
   it("keeps a recorded approval historical when Research changes later", async () => {
     const input = await request()
-    await jobs.decide("demo", input)
+    await decide(input)
     const path = join(root, "demo", "memory", "research.json")
     const candidate = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>
     await writeFile(path, JSON.stringify({ ...candidate, summary: "Later edited summary" }))
@@ -190,14 +200,14 @@ describe("Research browser decisions", () => {
   })
   it("refuses an inconsistent interrupted decision receipt", async () => {
     const input = await request()
-    await jobs.decide("demo", input)
+    await decide(input)
     const { folder, id } = await journal()
     const path = join(folder, id + ".decision.json")
     const receipt = JSON.parse(await readFile(path, "utf8")) as { approval: { authority: string } }
     receipt.approval.authority = "auto"
     await writeFile(path, JSON.stringify(receipt))
     await rm(join(folder, id + ".decision-done.json"))
-    await expect(jobs.decide("demo", input)).rejects.toMatchObject({ code: "DECISION_INVALID" })
+    await expect(decide(input)).rejects.toMatchObject({ code: "DECISION_INVALID" })
     expect(
       await new ApprovalLedger(new JsonMemoryStore(join(root, "demo", "memory"))).get("research"),
     ).toMatchObject({ authority: "human" })

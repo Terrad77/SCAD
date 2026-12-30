@@ -10,7 +10,7 @@ import { runDocumentaryPipeline } from "../src/core/documentary.js"
 import { createLLMProvider } from "../src/providers/llm/factory.js"
 import {
   readPublication,
-  changePublication,
+  changePublication as changePublicationCommand,
   exportPublication,
   comparePublication,
   type PublicationRequest,
@@ -28,6 +28,10 @@ let template: string
 let root: string
 let server: ViewerServer | undefined
 const provider = () => createLLMProvider({ provider: "mock" }).provider
+const humanActor = { kind: "human", source: "test-local-operator" } as const
+function changePublication(base: string, name: string, input: unknown) {
+  return changePublicationCommand(base, name, input, humanActor)
+}
 beforeAll(async () => {
   template = await mkdtemp(join(tmpdir(), "scad-pub-template-"))
   await initProject(template, "film", "How does evolution work?", "MOCK publication fixture")
@@ -204,6 +208,16 @@ describe("isolated publication packages", () => {
     expect(await bytes()).toEqual(before)
     expect(await readdir(join(root, "film", "output"))).toEqual([])
   }, 20000)
+  it("requires a trusted human actor to record publication approval", async () => {
+    await create()
+    await expect(
+      changePublicationCommand(root, "film", await decision(), {
+        kind: "system",
+        source: "test-system",
+      }),
+    ).rejects.toMatchObject({ status: 403, code: "HUMAN_ACTOR_REQUIRED" })
+    expect((await readPublication(root, "film")).packages[0]?.decision).toBeUndefined()
+  })
   it("persists exact request replay across later edits and rejects request identity conflicts", async () => {
     const request = await create()
     const state = await readPublication(root, "film")
@@ -246,12 +260,9 @@ describe("isolated publication packages", () => {
     state = await readPublication(root, "film")
     expect(state.packages[0]?.decision).toBeUndefined()
     expect(state.history[0]?.decision?.action).toBe("APPROVE")
-    const old = JSON.parse(
-      (await exportPublication(root, "film", item.packageId, "1", state.journalVersion, "json"))
-        .content,
-    )
-    expect(old.isLatest).toBe(false)
-    expect(old.status).toContain("NOT CURRENTLY APPROVED")
+    await expect(
+      exportPublication(root, "film", item.packageId, "1", state.journalVersion, "json"),
+    ).rejects.toMatchObject({ code: "GOVERNANCE_APPROVAL_REQUIRED" })
   }, 20000)
   it("detects source/approval drift without regenerating or updating the saved package", async () => {
     await create()
@@ -266,12 +277,9 @@ describe("isolated publication packages", () => {
     expect(state.sources).toHaveLength(0)
     expect(state.packages[0]?.freshness).toBe("STALE")
     const item = state.packages[0]!
-    expect(
-      JSON.parse(
-        (await exportPublication(root, "film", item.packageId, "1", state.journalVersion, "json"))
-          .content,
-      ).status,
-    ).toContain("NOT CURRENTLY APPROVED")
+    await expect(
+      exportPublication(root, "film", item.packageId, "1", state.journalVersion, "json"),
+    ).rejects.toMatchObject({ code: "GOVERNANCE_APPROVAL_REQUIRED" })
     expect(await readFile(packagePath, "utf8")).toBe(original)
   }, 20000)
   it("blocks approval of missing content or broken references and records rejection reasons", async () => {
@@ -412,8 +420,8 @@ describe("isolated publication packages", () => {
         "&format=json",
       { headers },
     )
-    expect(exported.status).toBe(200)
-    expect(JSON.parse((await exported.json()).content).status).toContain("REVIEW COPY")
+    expect(exported.status).toBe(409)
+    expect((await exported.json()).code).toBe("GOVERNANCE_APPROVAL_REQUIRED")
     const compareUrl =
       url + "/compare?id=" + request.packageId + "&from=1&to=1&version=" + next.journalVersion
     expect((await fetch(compareUrl)).status).toBe(401)

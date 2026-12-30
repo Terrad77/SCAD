@@ -16,6 +16,7 @@ import {
 
 const QUESTION = "Can humanity become a new species?"
 const TITLE = "Speciation"
+const humanGate = { review: async () => ({ approved: true, authority: "human" as const }) }
 
 let dir: string
 
@@ -218,6 +219,7 @@ async function run() {
     memoryDir: dir,
     question: QUESTION,
     title: TITLE,
+    approvals: humanGate,
   })
 }
 
@@ -231,6 +233,7 @@ describe("v0.7 offline end-to-end", () => {
         question,
         title: TITLE,
         referenceDate: "2024-06-01T00:00:00.000Z",
+        approvals: humanGate,
       })
       const known = new Set(result.reasoningContext!.claims.map((claim) => claim.claimId))
       const sentences = result.narrative!.sections.flatMap((section) => section.sentences)
@@ -332,6 +335,7 @@ describe("v0.7 offline end-to-end", () => {
       memoryDir: dir,
       question: QUESTION,
       title: TITLE,
+      approvals: humanGate,
     })
     expect(JSON.stringify(await memory.get("research"))).toBe(research)
     expect(JSON.stringify(await memory.get("claims"))).toBe(claims)
@@ -349,8 +353,15 @@ describe("v0.7 offline end-to-end", () => {
     }
   })
 
-  it("writes no governance state on its own", async () => {
-    await run()
+  it("does not create governance approval state without a human gate", async () => {
+    await expect(
+      runDocumentaryPipeline({
+        provider: offlineProvider(),
+        memoryDir: dir,
+        question: QUESTION,
+        title: TITLE,
+      }),
+    ).rejects.toThrow("Human review is required")
     const files = await readdir(dir)
     expect(files).not.toContain("approved.json")
   })
@@ -365,6 +376,7 @@ describe("v0.7 offline end-to-end", () => {
       provider: offlineProvider(),
       question: QUESTION,
       title: TITLE,
+      approvals: humanGate,
       referenceDate: "2024-06-01T00:00:00.000Z",
     }
     try {

@@ -23,6 +23,12 @@ import {
 } from "../core/publication.js"
 import type { ProjectExport } from "./project-export.js"
 import { comparePublicationDocuments } from "../core/publication-comparison.js"
+import {
+  evaluateGovernancePolicy,
+  evaluateRecordedGovernanceApproval,
+  isHumanGovernanceActor,
+  type GovernanceActor,
+} from "../core/governance/policy.js"
 
 const signature = z.string().regex(/^[a-f0-9]{64}$/)
 const SourceSchema = z.object({
@@ -269,7 +275,12 @@ export async function readPublication(base: string, name: string): Promise<Publi
     })),
   }
 }
-export async function changePublication(base: string, name: string, input: unknown) {
+export async function changePublication(
+  base: string,
+  name: string,
+  input: unknown,
+  actor: GovernanceActor,
+) {
   const parsed = PublicationRequestSchema.safeParse(input)
   if (!parsed.success)
     throw new ViewerError(
@@ -278,6 +289,11 @@ export async function changePublication(base: string, name: string, input: unkno
       "Enter valid publication fields and refresh before saving",
     )
   const request = parsed.data
+  if (
+    (request.action === "APPROVE" || request.action === "REJECT") &&
+    !isHumanGovernanceActor(actor)
+  )
+    throw new ViewerError(403, "HUMAN_ACTOR_REQUIRED", "A trusted human actor is required")
   return withProjectWrite(base, name, "publication-package", async () => {
     await new ProjectReader(base).read(name)
     const body = await journal(base, name)
@@ -358,6 +374,26 @@ export async function changePublication(base: string, name: string, input: unkno
             409,
             "PACKAGE_NOT_READY",
             "Package is stale or has missing content/broken material links. Review its findings.",
+          )
+        const governance = evaluateGovernancePolicy({
+          action: "publication_release_export",
+          actor,
+          proposal: {
+            artifactSignature: previous.signature,
+            dependencySignature: previous.source.dependencySignature,
+          },
+          approval: {
+            action: "publication_release_export",
+            authority: "human",
+            artifactSignature: request.artifactSignature,
+            dependencySignature: request.dependencySignature,
+          },
+        })
+        if (governance.outcome !== "ALLOW")
+          throw new ViewerError(
+            409,
+            "GOVERNANCE_DENIED",
+            `Governance policy denied this approval: ${governance.reasonCode}`,
           )
       }
       previous.decision = {
@@ -478,6 +514,28 @@ export async function exportPublication(
   const qualified = qualify(item, state.sources, state.verified)
   const traces = publicationTraces(item.source, item.document)
   const isLatest = latest(body, id)?.revision === item.revision
+  const governance =
+    item.decision?.action === "APPROVE"
+      ? evaluateRecordedGovernanceApproval(
+          "publication_release_export",
+          {
+            artifactSignature: item.signature,
+            dependencySignature: item.source.dependencySignature,
+          },
+          {
+            action: "publication_release_export",
+            authority: item.decision.authority,
+            artifactSignature: item.decision.artifactSignature,
+            dependencySignature: item.decision.dependencySignature,
+          },
+        )
+      : null
+  if (!isLatest || qualified.freshness !== "CURRENT" || governance?.outcome !== "ALLOW")
+    throw new ViewerError(
+      409,
+      "GOVERNANCE_APPROVAL_REQUIRED",
+      "A current human approval for this exact publication version is required before export",
+    )
   const status =
     isLatest && qualified.freshness === "CURRENT" && item.decision?.action === "APPROVE"
       ? "APPROVED PACKAGING COPY"

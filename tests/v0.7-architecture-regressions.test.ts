@@ -4,7 +4,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { JsonMemoryStore } from "../src/core/memory/json-memory.js"
 import { runDocumentaryPipeline } from "../src/core/documentary.js"
-import { AutoApprover } from "../src/core/pipeline.js"
 import { MockLLMProvider } from "../src/providers/llm/mock.js"
 import type { LLMProvider } from "../src/providers/llm/llm.js"
 import { buildReasoningContext } from "../src/agents/production/reasoning-context.js"
@@ -132,7 +131,7 @@ describe("v0.7 architecture regressions", () => {
         project: "b1",
         question: research.question,
         title: "Purr",
-        approvals: new AutoApprover(),
+        approvals: { review: async () => ({ approved: true, authority: "human" as const }) },
         referenceDate: REFERENCE,
       }
       const report = new ResearchIntelligenceEngine({

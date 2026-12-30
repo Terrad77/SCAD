@@ -16,6 +16,13 @@ import type { ProjectRun } from "./project-runs.js"
 import { checkpointSummary } from "./checkpoint-summary.js"
 import { verifyContextIntegrity } from "../core/production/signature.js"
 import type { ReasoningContext } from "../core/production/types.js"
+import {
+  evaluateGovernancePolicy,
+  evaluateLedgerGovernanceApproval,
+  governanceActionForCheckpoint,
+  isHumanGovernanceActor,
+  type GovernanceActor,
+} from "../core/governance/policy.js"
 const signature = z.string().regex(/^[a-f0-9]{64}$/)
 export const CheckpointSchema = z
   .object({
@@ -213,11 +220,17 @@ export async function readCheckpointReview(
     })
     consumed[key] = upstream[key]
   }
-  const approved = await approvals.isApproved({
+  const proposal = {
     stage,
     artifactSignature,
     dependencySignature: dependencies,
-  })
+  }
+  const existingApproval = await approvals.get(stage)
+  const approved = Boolean(
+    existingApproval &&
+    (await approvals.isApproved(proposal)) &&
+    evaluateLedgerGovernanceApproval(stage, proposal, existingApproval).outcome === "ALLOW",
+  )
   const matches = Boolean(
     upstreamApproved &&
     (stage !== "research" ||
@@ -287,6 +300,17 @@ export async function assertCheckpointResumable(
   const store = await memory(base, name)
   const approvals = await ledger(store)
   const snapshot = await new ProjectReader(base).read(name)
+  const proposal = {
+    stage,
+    artifactSignature: review.artifactSignature,
+    dependencySignature: review.dependencySignature,
+  }
+  const savedApproval = await approvals.get(stage)
+  const governanceAllowed = Boolean(
+    savedApproval &&
+    (await approvals.isApproved(proposal)) &&
+    evaluateLedgerGovernanceApproval(stage, proposal, savedApproval).outcome === "ALLOW",
+  )
   if (
     run.decision?.action !== "APPROVE" ||
     contentSignature(receipt.decision) !== contentSignature(run.decision) ||
@@ -294,7 +318,8 @@ export async function assertCheckpointResumable(
     done !== contentSignature(receipt) ||
     !receipt.approval ||
     receipt.approval.stage !== stage ||
-    contentSignature(await approvals.get(stage)) !== contentSignature(receipt.approval) ||
+    !governanceAllowed ||
+    contentSignature(savedApproval) !== contentSignature(receipt.approval) ||
     review.artifactSignature !== run.checkpoint?.artifactSignature ||
     review.dependencySignature !== run.checkpoint?.dependencySignature ||
     !review.unchanged ||
@@ -315,8 +340,11 @@ export async function decideCheckpoint(
   folder: string,
   run: ProjectRun,
   request: ReviewRequest,
+  actor: GovernanceActor,
 ) {
   const stage = checkpointStage(run)
+  if (!isHumanGovernanceActor(actor))
+    throw new ViewerError(403, "HUMAN_ACTOR_REQUIRED", "A trusted human actor is required")
   if (request.runId !== run.id)
     throw new ViewerError(409, "CHECKPOINT_CHANGED", "Decision belongs to another checkpoint")
   const receiptPath = join(folder, run.id + ".decision.json"),
@@ -409,6 +437,31 @@ export async function decideCheckpoint(
               decisionId: request.requestId,
             }
           : null
+      if (approval) {
+        const action = governanceActionForCheckpoint(stage)
+        const governance = action
+          ? evaluateGovernancePolicy({
+              action,
+              actor,
+              proposal: {
+                artifactSignature: approval.artifactSignature,
+                dependencySignature: approval.dependencySignature,
+              },
+              approval: {
+                action,
+                authority: approval.authority,
+                artifactSignature: approval.artifactSignature,
+                dependencySignature: approval.dependencySignature,
+              },
+            })
+          : null
+        if (governance?.outcome !== "ALLOW")
+          throw new ViewerError(
+            409,
+            "GOVERNANCE_DENIED",
+            `Governance policy denied this approval: ${governance?.reasonCode ?? "UNKNOWN_ACTION"}`,
+          )
+      }
       receipt = { request, decision, approval }
       await writeFile(receiptPath, JSON.stringify(receipt), { flag: "wx" })
     }

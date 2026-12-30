@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { MockLLMProvider } from "../src/providers/llm/mock.js"
 import { runDocumentaryPipeline, renderScript } from "../src/core/documentary.js"
 import { JsonMemoryStore } from "../src/core/memory/json-memory.js"
+import type { ApprovalGate } from "../src/core/pipeline.js"
 import type { LLMProvider, LLMRequest } from "../src/providers/llm/llm.js"
 
 // ------------------------------------------------------------------
@@ -198,6 +199,9 @@ function mockProvider(): LLMProvider {
 }
 
 let tmpDir: string
+const humanApprovals: ApprovalGate = {
+  review: async () => ({ approved: true, authority: "human" }),
+}
 
 beforeEach(async () => {
   tmpDir = await mkdtemp(join(tmpdir(), "scad-integration-"))
@@ -214,6 +218,7 @@ describe("full documentary pipeline", () => {
       memoryDir: tmpDir,
       question: "Can humanity become a new species?",
       title: "Species",
+      approvals: humanApprovals,
     })
 
     // Every stage produced valid artifacts
@@ -293,6 +298,7 @@ describe("full documentary pipeline", () => {
       memoryDir: tmpDir,
       question: "Can humanity become a new species?",
       title: "Species",
+      approvals: humanApprovals,
     })
 
     expect(result.research!.sources[0]!.id).toBe("SRC_X") // kept from prior run

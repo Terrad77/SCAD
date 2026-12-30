@@ -260,6 +260,7 @@ describe("explicit references in governed production revisions", () => {
         question: "Can humanity become a new species?",
         title: "Demo",
         referenceDate: "2024-06-01T00:00:00.000Z",
+        approvals: { review: async () => ({ approved: true, authority: "human" }) },
       })
       const research = (await memory.get<ResearchBundle>("research"))!
       const hypotheses = (await memory.get<{ hypotheses: Hypothesis[] }>("hypotheses"))!

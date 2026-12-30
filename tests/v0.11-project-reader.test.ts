@@ -43,6 +43,7 @@ beforeEach(async () => {
     question: "Can humanity become a new species?",
     title: "Demo",
     referenceDate: "2024-06-01T00:00:00.000Z",
+    approvals: human,
   })
   reader = new ProjectReader(root)
 })

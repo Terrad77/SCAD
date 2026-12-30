@@ -92,9 +92,11 @@ describe("Pipeline approval loop", () => {
     const research = makeResearch()
     const approver: ApprovalGate = {
       async review(stage: string) {
-        if (stage !== "research") return { approved: true }
+        if (stage !== "research") return { approved: true, authority: "human" }
         researchRuns += 1
-        return researchRuns === 1 ? { approved: false, regenerate: true } : { approved: true }
+        return researchRuns === 1
+          ? { approved: false, regenerate: true, authority: "human" }
+          : { approved: true, authority: "human" }
       },
     }
     const p = new Pipeline(memory, approver, async (stage) =>
@@ -109,8 +111,8 @@ describe("Pipeline approval loop", () => {
     const replacement = makeResearch({ summary: "operator rewrite" })
     const approver: ApprovalGate = {
       async review(stage: string) {
-        if (stage !== "research") return { approved: true }
-        return { approved: true, replacement }
+        if (stage !== "research") return { approved: true, authority: "human" }
+        return { approved: true, authority: "human", replacement }
       },
     }
     const p = new Pipeline(memory, approver, async (stage) =>

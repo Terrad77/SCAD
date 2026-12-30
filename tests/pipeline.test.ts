@@ -8,6 +8,9 @@ import type { ApprovalGate } from "../src/core/pipeline.js"
 
 let dir: string
 let memory: JsonMemoryStore
+const human: ApprovalGate = {
+  review: async () => ({ approved: true, authority: "human" }),
+}
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "scad-pipeline-"))
@@ -20,10 +23,10 @@ afterEach(async () => {
 
 describe("Pipeline", () => {
   it("runs every stage in order", async () => {
-    const p = new Pipeline(memory, new AutoApprover(), async (stage) => ({ stage }))
+    const p = new Pipeline(memory, human, async (stage) => ({ stage }))
     await p.run()
     const keys = (await memory.keys()).sort()
-    expect(keys).toEqual([...PIPELINE_ORDER].sort())
+    expect(keys).toEqual(["approved", ...PIPELINE_ORDER].sort())
   })
 
   it("resumes from the first incomplete stage", async () => {
@@ -31,7 +34,7 @@ describe("Pipeline", () => {
     await memory.save("claims", { done: true })
 
     const ran: string[] = []
-    const p = new Pipeline(memory, new AutoApprover(), async (stage) => {
+    const p = new Pipeline(memory, human, async (stage) => {
       ran.push(stage)
       return { stage }
     })
@@ -42,7 +45,7 @@ describe("Pipeline", () => {
   it("reruns everything when forced", async () => {
     await memory.save("research", { done: true })
     const ran: string[] = []
-    const p = new Pipeline(memory, new AutoApprover(), async (stage) => {
+    const p = new Pipeline(memory, human, async (stage) => {
       ran.push(stage)
       return { stage }
     })
@@ -55,7 +58,7 @@ describe("Pipeline", () => {
       await memory.save(stage, { done: true })
     }
     const ran: string[] = []
-    const p = new Pipeline(memory, new AutoApprover(), async (stage) => {
+    const p = new Pipeline(memory, human, async (stage) => {
       ran.push(stage)
       return { stage, regenerated: true }
     })
@@ -72,12 +75,12 @@ describe("Pipeline", () => {
       stage,
     }))
     await expect(p.run()).rejects.toThrow("rejected")
-    expect(await memory.get("research")).toBeNull()
+    expect(await memory.get("research")).toEqual({ stage: "research" })
   })
 
   it("passes context forward between stages", async () => {
     const seen: unknown[] = []
-    const p = new Pipeline(memory, new AutoApprover(), async (stage, context) => {
+    const p = new Pipeline(memory, human, async (stage, context) => {
       seen.push(context)
       return { stage }
     })
@@ -85,6 +88,22 @@ describe("Pipeline", () => {
     const finalContext = seen.at(-1) as Record<string, unknown>
     expect(Object.keys(finalContext)).toContain("research")
     expect(Object.keys(finalContext)).toContain("narrative")
+  })
+
+  it("does not let an automated gate approve a research checkpoint", async () => {
+    const p = new Pipeline(memory, new AutoApprover(), async (stage) => ({ stage }))
+    await expect(p.run()).rejects.toThrow("Governance denied research")
+    expect(await memory.get("research")).toEqual({ stage: "research" })
+    expect(await memory.get("claims")).toBeNull()
+    expect(await memory.get("approved")).toBeNull()
+  })
+
+  it("treats an approval without declared authority as unauthorized", async () => {
+    const gate: ApprovalGate = { review: async () => ({ approved: true }) }
+    const p = new Pipeline(memory, gate, async (stage) => ({ stage }))
+    await expect(p.run()).rejects.toThrow("Governance denied research")
+    expect(await memory.get("research")).toEqual({ stage: "research" })
+    expect(await memory.get("approved")).toBeNull()
   })
 })
 
@@ -94,6 +113,6 @@ class RejectingApprover implements ApprovalGate {
   async review(stage: string) {
     return this.rejectAt.includes(stage)
       ? { approved: false, message: "needs work" }
-      : { approved: true }
+      : { approved: true, authority: "human" as const }
   }
 }

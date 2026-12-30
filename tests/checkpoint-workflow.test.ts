@@ -12,6 +12,7 @@ import { contentSignature, dependencySignature } from "../src/core/production/ap
 import { startViewer, type ViewerServer } from "../src/server/viewer-server.js"
 import type { SelfCheckOutput } from "../src/core/schemas.js"
 let root: string, jobs: ProjectRuns, server: ViewerServer | undefined
+const humanActor = { kind: "human", source: "test-local-operator" } as const
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "scad-workflow-"))
   await initProject(root, "demo", "How does evolution work?", "Evolution")
@@ -40,6 +41,9 @@ async function settled() {
   })
   await vi.waitFor(() => withProjectWrite(root, "demo", "test-ready", async () => {}))
 }
+async function decide(input: unknown) {
+  return jobs.decide("demo", input, humanActor)
+}
 async function decision(action: "APPROVE" | "REJECT" = "APPROVE") {
   const r = await jobs.review("demo")
   return {
@@ -61,7 +65,7 @@ async function advance(stage: PipelineStage) {
   for (const key of PIPELINE_ORDER) {
     expect((await jobs.status("demo")).run).toMatchObject({ state: "WAITING_REVIEW", stage: key })
     if (key === stage) return
-    await jobs.decide("demo", await decision())
+    await decide(await decision())
     await resume()
   }
 }
@@ -91,7 +95,7 @@ describe("complete governed browser workflow", () => {
           readFile(join(root, "demo", "memory", key + ".json")),
         ),
       )
-      await jobs.decide("demo", await decision())
+      await decide(await decision())
       const ledger = JSON.parse(
         await readFile(join(root, "demo", "memory", "approved.json"), "utf8"),
       ) as Record<string, { authority: string }>
@@ -129,14 +133,14 @@ describe("complete governed browser workflow", () => {
       else if (kind === "metadata") value.title = "Changed"
       else value.extra = "Changed signed content"
       await writeFile(path, JSON.stringify(value))
-      await expect(jobs.decide("demo", request)).rejects.toMatchObject({ status: 409 })
+      await expect(decide(request)).rejects.toMatchObject({ status: 409 })
     },
   )
   it("rejects downstream while keeping its candidate and forbidding Resume", async () => {
     await advance("narrative")
     const path = join(root, "demo", "memory", "narrative.json"),
       bytes = await readFile(path)
-    await jobs.decide("demo", await decision("REJECT"))
+    await decide(await decision("REJECT"))
     expect(await readFile(path)).toEqual(bytes)
     await expect(resume()).rejects.toMatchObject({ status: 409 })
     expect(await readdir(join(root, "demo", "memory"))).not.toContain("visual.json")
@@ -147,7 +151,7 @@ describe("complete governed browser workflow", () => {
       await advance("claims")
       const input = await decision(),
         id = input.runId
-      const first = await jobs.decide("demo", input)
+      const first = await decide(input)
       const folder = join(root, ".scad-runs", (await readdir(join(root, ".scad-runs")))[0]!)
       await rm(join(folder, id + ".decision-done.json"))
       if (!committed) {
@@ -157,7 +161,7 @@ describe("complete governed browser workflow", () => {
         saved.events = (saved.events as unknown[]).slice(0, -1)
         await writeFile(path, JSON.stringify(saved))
       }
-      expect(await jobs.decide("demo", input)).toEqual(first)
+      expect(await decide(input)).toEqual(first)
       expect(
         (await jobs.status("demo")).run?.events.filter((e) => e.message.includes("claims decision"))
           .length,
@@ -167,14 +171,14 @@ describe("complete governed browser workflow", () => {
   it("refuses receipts from another stage even with a recomputed digest", async () => {
     await advance("claims")
     const input = await decision()
-    await jobs.decide("demo", input)
+    await decide(input)
     const folder = join(root, ".scad-runs", (await readdir(join(root, ".scad-runs")))[0]!)
     const path = join(folder, input.runId + ".decision.json"),
       receipt = JSON.parse(await readFile(path, "utf8")) as { approval: { stage: string } }
     receipt.approval.stage = "research"
     await writeFile(path, JSON.stringify(receipt))
     await writeFile(join(folder, input.runId + ".decision-done.json"), contentSignature(receipt))
-    await expect(jobs.decide("demo", input)).rejects.toMatchObject({ code: "DECISION_INVALID" })
+    await expect(decide(input)).rejects.toMatchObject({ code: "DECISION_INVALID" })
     await expect(resume()).rejects.toMatchObject({ status: 409 })
   })
   it("exposes Claims via protected HTTP review and rejects foreign origin decisions", async () => {

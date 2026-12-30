@@ -16,6 +16,7 @@ import { auditProduction } from "../src/core/production/self-check-rules.js"
 import { protectedKeys } from "../src/core/production/write-scope.js"
 import { MockLLMProvider } from "../src/providers/llm/mock.js"
 import { NoopSearchProvider } from "../src/providers/search/search-provider.js"
+import type { ApprovalGate } from "../src/core/pipeline.js"
 import type { Narrative, ResearchBundle } from "../src/core/schemas.js"
 import { makeHypothesis, makeResearchBundle } from "./fixtures.js"
 
@@ -43,6 +44,10 @@ const narrative: Narrative = {
       ],
     },
   ],
+}
+
+const humanApprovals: ApprovalGate = {
+  review: async () => ({ approved: true, authority: "human" }),
 }
 
 function provider() {
@@ -96,7 +101,11 @@ async function seededCycle() {
 
 async function protectedBytes(memory: JsonMemoryStore) {
   return Object.fromEntries(
-    await Promise.all(protectedKeys().map(async (key) => [key, await memory.readRaw(key)])),
+    await Promise.all(
+      protectedKeys()
+        .filter((key) => key !== "approved")
+        .map(async (key) => [key, await memory.readRaw(key)]),
+    ),
   )
 }
 
@@ -111,6 +120,7 @@ describe("persistent reasoning to production", () => {
       question: research.question,
       title: narrative.title,
       referenceDate: DATE,
+      approvals: humanApprovals,
     }
     const result = await runDocumentaryPipeline(options)
     expect(await protectedBytes(memory)).toEqual(before)
@@ -150,6 +160,7 @@ describe("persistent reasoning to production", () => {
       question: research.question,
       title: narrative.title,
       referenceDate: DATE,
+      approvals: humanApprovals,
     })
     expect(result.reasoningContext?.traceRefs.intelligenceFreshness).toBe("recomputed")
     expect(result.reasoningContext?.claims[0]?.usable).toBe(false)
@@ -165,6 +176,7 @@ describe("persistent reasoning to production", () => {
       question: research.question,
       title: narrative.title,
       referenceDate: DATE,
+      approvals: humanApprovals,
     })
     if (!result.reasoningContext) throw new Error("missing context")
     const corrupted = structuredClone(result.reasoningContext)
@@ -188,6 +200,7 @@ describe("persistent reasoning to production", () => {
         title: narrative.title,
         referenceDate: DATE,
         forceStage: "narrative",
+        approvals: humanApprovals,
       }),
     ).rejects.toThrow("Reasoning context signature is invalid")
     expect(await memory.readRaw("narrative")).toBe(narrativeBefore)
@@ -203,6 +216,7 @@ describe("persistent reasoning to production", () => {
       question: research.question,
       title: narrative.title,
       referenceDate: DATE,
+      approvals: humanApprovals,
     })
     if (!result.visual?.production) throw new Error("missing visual provenance")
     await memory.save("visual", {
@@ -256,7 +270,7 @@ describe("persistent reasoning to production", () => {
         approvals: {
           async review(stage) {
             if (stage === "reasoningContext") throw new Error("injected checkpoint crash")
-            return { approved: true, authority: "auto" }
+            return { approved: true, authority: "human" }
           },
         },
       }),
@@ -270,7 +284,7 @@ describe("persistent reasoning to production", () => {
         async review(stage) {
           reviewed.push(stage)
           if (stage === "reasoningContext") expect(await memory.get("narrative")).toBeNull()
-          return { approved: true, authority: "auto" }
+          return { approved: true, authority: "human" }
         },
       },
     })
