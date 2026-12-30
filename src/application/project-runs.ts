@@ -3,6 +3,8 @@ import {
   CheckpointSchema,
   ReviewDecisionSchema,
   ReviewRequestSchema,
+  ValidatedReviewReceiptSchema,
+  type ReviewReceipt,
   readCheckpointReview,
   decideCheckpoint,
   assertCheckpointResumable,
@@ -89,6 +91,12 @@ export type RunHistoryPage = {
   entries: RunHistoryEntry[]
   nextCursor: string | null
   total: number
+}
+export type ReviewDecisionReceiptHistory = {
+  runId: string
+  stage: string
+  receipt: ReviewReceipt
+  status: "APPLIED" | "PENDING_RECONCILIATION"
 }
 export type RunExecutor = (
   options: Pick<
@@ -291,6 +299,76 @@ export class ProjectRuns {
         }
       }),
     }
+  }
+  /** Read the existing checkpoint receipts; this projection never repairs or writes them. */
+  async decisionReceipts(name: string): Promise<ReviewDecisionReceiptHistory[]> {
+    await new ProjectReader(this.base).read(name)
+    const folder = await this.folder(name)
+    if (!folder) return []
+    const names = await readdir(folder)
+    if (names.length > 5000)
+      throw new ViewerError(
+        413,
+        "HISTORY_TOO_LARGE",
+        "Run history exceeds the inspection limit; operator archiving is required",
+      )
+    const runIds = names
+      .filter((file) => file.endsWith(".decision.json"))
+      .map((file) => file.slice(0, -".decision.json".length))
+    if (runIds.length > 1000)
+      throw new ViewerError(
+        413,
+        "HISTORY_TOO_LARGE",
+        "Run history exceeds the inspection limit; operator archiving is required",
+      )
+    const result: ReviewDecisionReceiptHistory[] = []
+    let bytes = 0
+    for (const runId of runIds) {
+      if (!z.string().uuid().safeParse(runId).success)
+        throw new ViewerError(409, "DECISION_INVALID", "Decision receipt needs operator inspection")
+      const run = await this.load(folder, runId)
+      if (run.project !== name)
+        throw new ViewerError(
+          409,
+          "RUN_JOURNAL_INVALID",
+          "Run journal project identity does not match",
+        )
+      const raw = await read(join(folder, runId + ".decision.json"))
+      if (raw === null)
+        throw new ViewerError(409, "DECISION_INVALID", "Decision receipt changed during inspection")
+      bytes += Buffer.byteLength(raw)
+      if (bytes > 16 * 1024 * 1024)
+        throw new ViewerError(
+          413,
+          "HISTORY_TOO_LARGE",
+          "Decision receipts exceed the inspection limit",
+        )
+      let receipt: ReviewReceipt
+      try {
+        receipt = ValidatedReviewReceiptSchema.parse(JSON.parse(raw))
+      } catch {
+        throw new ViewerError(409, "DECISION_INVALID", "Decision receipt needs operator inspection")
+      }
+      if (receipt.request.runId !== runId)
+        throw new ViewerError(409, "DECISION_INVALID", "Decision receipt belongs to another run")
+      const done = await read(join(folder, runId + ".decision-done.json"))
+      if (
+        done !== null &&
+        (done !== contentSignature(receipt) ||
+          !run.decision ||
+          contentSignature(run.decision) !== contentSignature(receipt.decision))
+      )
+        throw new ViewerError(409, "DECISION_INVALID", "Decision receipt needs operator inspection")
+      result.push({
+        runId,
+        stage: run.stage ?? "unknown",
+        receipt,
+        status: done === null ? "PENDING_RECONCILIATION" : "APPLIED",
+      })
+    }
+    return result.sort(
+      (a, b) => Date.parse(b.receipt.decision.decidedAt) - Date.parse(a.receipt.decision.decidedAt),
+    )
   }
   async start(name: string, input: unknown): Promise<ProjectRun> {
     return this.launch(name, input, false)

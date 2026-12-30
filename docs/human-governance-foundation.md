@@ -158,8 +158,8 @@ A stale approval is not deleted. It is retained as historical evidence and exclu
 - Approval evidence is a read-only snapshot shaped around the existing
   `ApprovalAuthority`; `ApprovalLedger` remains the approval source of truth.
 
-Phase A defines and tests the policy boundary. Application commands do not yet
-invoke it. Wiring the evaluator into those commands is Phase B.
+Phase A defines and tests the policy boundary. Phase B wires it into the
+application commands and core transitions that enforce approvals.
 
 ### Phase B — command enforcement
 - Implemented at the core `Pipeline` checkpoint, browser checkpoint decision/resume,
@@ -173,9 +173,16 @@ Human identity still comes from the existing local review boundary. The policy c
 does not independently authenticate an operator or add multi-user roles.
 
 ### Phase C — decision/audit unification
-- Reuse existing decision receipts and journals.
-- Normalize decision metadata and event names without rewriting historical records.
-- Expose a read-only governance history projection; never make the projection a second source of truth.
+- Implemented as a read-only `GET /api/projects/:id/governance/history` projection over
+  checkpoint receipts/run journals, the current `ApprovalLedger`, and publication versions.
+- Normalizes event names, action, authority, signatures, local actor attribution, request IDs,
+  freshness/reconciliation status and source references without rewriting existing records.
+- Matching checkpoint receipts and ledger entries appear as one event with all source references.
+  Historical records without stored policy metadata report `policyVersion` and `reasonCode` as
+  unknown (`null`), rather than inferring values after the fact.
+- The projection reports its coverage: the ledger retains only the latest record per stage,
+  while checkpoint receipts and publication decisions retain their existing histories. It is
+  never a second source of truth and does not repair interrupted decisions.
 
 ### Phase D — operator experience
 - Add a governance view showing pending decisions, exact proposal signatures, dependencies, freshness, decision history and reasons.

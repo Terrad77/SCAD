@@ -236,5 +236,32 @@ describe("Research browser decisions", () => {
     expect((await fetch(url, { method: "POST", headers, body: "{" })).status).toBe(400)
     expect((await fetch(url, { method: "POST", headers, body })).status).toBe(200)
     expect((await jobs.review("demo")).decision?.action).toBe("APPROVE")
+    const historyResponse = await fetch(server.url + "/api/projects/demo/governance/history", {
+      headers: auth,
+    })
+    expect(historyResponse.status).toBe(200)
+    const history = (await historyResponse.json()) as {
+      events: Array<Record<string, unknown>>
+      coverage: Record<string, string>
+    }
+    expect(history.events).toContainEqual(
+      expect.objectContaining({
+        eventName: "CHECKPOINT_APPROVED",
+        action: "research_checkpoint_approval",
+        authority: "human",
+        status: "APPLIED",
+        sources: ["run-receipt", "run-journal", "approval-ledger"],
+      }),
+    )
+    expect(history.coverage.stageApprovals).toBe("LATEST_PER_STAGE")
+    expect(
+      (
+        await fetch(server.url + "/api/projects/demo/governance/history", {
+          method: "POST",
+          headers,
+          body: "{}",
+        })
+      ).status,
+    ).toBe(405)
   })
 })

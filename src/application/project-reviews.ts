@@ -84,14 +84,14 @@ const ApprovalSchema = z
     decisionId: z.string().uuid().optional(),
   })
   .passthrough()
-const ReceiptSchema = z
+export const ReviewReceiptSchema = z
   .object({
     request: ReviewRequestSchema,
     decision: ReviewDecisionSchema,
     approval: ApprovalSchema.nullable(),
   })
   .strict()
-const ValidatedReceiptSchema = ReceiptSchema.refine(
+export const ValidatedReviewReceiptSchema = ReviewReceiptSchema.refine(
   ({ request, decision, approval }) =>
     decision.requestId === request.requestId &&
     decision.action === request.action &&
@@ -110,6 +110,7 @@ const ValidatedReceiptSchema = ReceiptSchema.refine(
         )),
   "Decision receipt content does not match its request",
 )
+export type ReviewReceipt = z.infer<typeof ValidatedReviewReceiptSchema>
 async function file(path: string): Promise<string | null> {
   try {
     const info = await lstat(path)
@@ -286,9 +287,9 @@ export async function assertCheckpointResumable(
   const review = await readCheckpointReview(base, name, folder, run)
   const stage = checkpointStage(run)
   const raw = await file(join(folder, run.id + ".decision.json"))
-  let receipt: z.infer<typeof ReceiptSchema>
+  let receipt: z.infer<typeof ReviewReceiptSchema>
   try {
-    receipt = ValidatedReceiptSchema.parse(JSON.parse(raw ?? "null"))
+    receipt = ValidatedReviewReceiptSchema.parse(JSON.parse(raw ?? "null"))
   } catch {
     throw new ViewerError(
       409,
@@ -356,10 +357,10 @@ export async function decideCheckpoint(
       "DECISION_INVALID",
       "Orphaned decision receipt requires operator inspection",
     )
-  let receipt: z.infer<typeof ReceiptSchema> | null = null
+  let receipt: z.infer<typeof ReviewReceiptSchema> | null = null
   if (previous !== null) {
     try {
-      receipt = ValidatedReceiptSchema.parse(JSON.parse(previous))
+      receipt = ValidatedReviewReceiptSchema.parse(JSON.parse(previous))
     } catch {
       throw new ViewerError(
         409,

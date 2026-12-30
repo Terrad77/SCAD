@@ -8,6 +8,7 @@ import {
 import { updateProjectDetails } from "../application/project-details.js"
 import { createProject } from "../application/project-create.js"
 import { ProjectTrash } from "../application/project-trash.js"
+import { readGovernanceHistory } from "../application/governance-history.js"
 import { createServer, type Server, type IncomingMessage } from "node:http"
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { readFile } from "node:fs/promises"
@@ -147,6 +148,22 @@ export async function startViewer(options: {
         !timingSafeEqual(Buffer.from(supplied), Buffer.from(token))
       )
         throw new ViewerError(401, "SESSION_REQUIRED", "Open the local workspace to access the API")
+      const governanceHistoryRoute = /^\/api\/projects\/([^/]+)\/governance\/history$/.exec(
+        url.pathname,
+      )
+      if (governanceHistoryRoute) {
+        if (req.method !== "GET")
+          throw new ViewerError(405, "READ_ONLY", "Governance history is read-only")
+        let name: string
+        try {
+          name = decodeURIComponent(governanceHistoryRoute[1]!)
+        } catch {
+          throw new ViewerError(400, "INVALID_PROJECT", "Invalid project identifier")
+        }
+        res.setHeader("Content-Type", "application/json; charset=utf-8")
+        res.end(JSON.stringify(await readGovernanceHistory(options.dataDir, name, runs)))
+        return
+      }
       const publicationRoute =
         /^\/api\/projects\/([^/]+)\/publication(\/(?:export|compare))?$/.exec(url.pathname)
       if (publicationRoute) {
