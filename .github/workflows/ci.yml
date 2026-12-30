@@ -55,15 +55,20 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Run mock documentary pipeline
-        run: LLM_PROVIDER=mock SCAD_DATA_DIR="$GITHUB_WORKSPACE/data" npm exec scad documentary smoke-test --question "Can humanity become a new species?" --title "Species"
-
-      - name: Verify artifacts
+      - name: Verify mock CLI waits for human review
         run: |
-          test -f data/smoke-test/output/script.md
-          test -f data/smoke-test/output/research.json
-          test -f data/smoke-test/output/claims.json
-          test -f data/smoke-test/output/narrative.json
-          test -f data/smoke-test/output/shot-list.json
-          test -f data/smoke-test/output/self-check.json
-          test -f data/smoke-test/output/traceability.json
+          set +e
+          LLM_PROVIDER=mock SCAD_DATA_DIR="$GITHUB_WORKSPACE/data" node dist/cli/bin.js documentary smoke-test --question "Can humanity become a new species?" --title "Species" > smoke-test.log 2>&1
+          status=$?
+          set -e
+          cat smoke-test.log
+          test "$status" -ne 0
+          grep -Fq "Governance denied research: HUMAN_ACTOR_REQUIRED" smoke-test.log
+          grep -Fq "Foundational background on: Can humanity become a new species?" smoke-test.log
+
+      - name: Verify unapproved candidate is retained and downstream is stopped
+        run: |
+          test -f data/smoke-test/memory/research.json
+          test ! -f data/smoke-test/memory/approved.json
+          test ! -f data/smoke-test/memory/claims.json
+          test ! -f data/smoke-test/output/script.md
