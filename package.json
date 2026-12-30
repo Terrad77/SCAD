@@ -8,12 +8,12 @@
     "scad": "dist/cli/bin.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-ui.mjs",
+    "build": "node scripts/build.mjs",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "tsc --noEmit",
-    "start": "node --env-file-if-exists=.env dist/cli/bin.js viewer",
+    "start": "node --env-file-if-exists=.env scripts/start-viewer.mjs",
     "dev": "npm run start --",
     "test": "vitest run"
   },

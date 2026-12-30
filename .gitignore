@@ -1,5 +1,7 @@
 node_modules/
 dist/
+.scad-build-*/
+.scad-build.lock
 .env
 runs/
 data/

@@ -16,6 +16,7 @@ import {
   parseArgs,
   STAGE_COMMANDS,
 } from "./cli.js"
+import { fileURLToPath } from "node:url"
 
 const USAGE =
   "Usage: scad <init|research|claims|hypotheses|factCheck|reasoningContext|narrative|visual|selfCheck|sources|evidence|gaps|contradictions|trace|intelligence|reason|production|documentary|viewer|list> [project-name] [quality|completeness|verify|contradictions|uncertainty|context|constraints|stale|audit] [--force] [--interactive] [--provider <mock|brave>]"
@@ -32,6 +33,8 @@ export async function main(argv: string[]): Promise<number> {
       if (rest.length > 2 || (rest.length > 0 && rest[0] !== "--port"))
         throw new Error("Usage: scad viewer [--port 4311]")
       const port = rest[0] === "--port" ? Number(rest[1]) : 4311
+      const { verifyViewerBuild } = await import("../build/viewer-artifacts.js")
+      await verifyViewerBuild(fileURLToPath(new URL("../ui/", import.meta.url)))
       const { startViewer } = await import("../server/viewer-server.js")
       const viewer = await startViewer({
         dataDir: process.env.SCAD_DATA_DIR ?? "data/projects",
